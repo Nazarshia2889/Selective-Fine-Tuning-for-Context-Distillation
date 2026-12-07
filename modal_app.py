@@ -168,7 +168,7 @@ def reeval(task: str, cid: int, stage: str = "main") -> dict:
 def progress() -> str:
     paths = _setup()
     lines = []
-    for stage in ("lr_tune", "main", "sparsity", "granularity"):
+    for stage in ("lr_tune", "main", "sparsity", "granularity", "random"):
         d = paths.results_dir(stage)
         lines.append(f"{stage}: {len(list(d.glob('*.json'))) if d.exists() else 0} finished")
     return "\n".join(lines)
@@ -452,6 +452,32 @@ def _cost_bench_specs(base) -> dict[str, list[dict]]:
     return specs
 
 
+def _random_runs(base) -> list:
+    """Random selection, cheap version: every phase-1 share and context, individual weights chosen uniformly
+    at random, trained at the lr top-gradient picked for that (task, share) (one-SE rule on
+    results/paper/phase1_runs.csv). Results go to results/random/, apart from phase 1."""
+    import csv
+
+    from sfcd.analysis.select_rule import picks
+    from sfcd.config import RunCfg
+
+    names = {"Knowledge": "knowledge", "Arbitrary labels": "arbitrary_labels", "Math (digit sum mod 9)": "math_methods"}
+    rows = list(csv.DictReader(open("results/paper/phase1_runs.csv")))
+    budgets = {"0.0001": {"budget_frac": 1e-6}, "0.001": {"budget_frac": 1e-5}, "0.01": {"budget_frac": 1e-4},
+               "0.1": {"budget_frac": 1e-3}, "1.0": {"budget_frac": 1e-2}, "4.1667": {"budget_blocks": 1}}
+    contexts = {}
+    for r in rows:
+        contexts.setdefault(r["task"], set()).add(int(r["context"]))
+    runs = []
+    for (task, fkey), s in sorted(picks(rows, ("task", "fkey")).items()):
+        if fkey not in budgets:  # 2%: pilot share on one context only, not part of the ladder
+            continue
+        for c in sorted(contexts[task]):
+            runs.append(RunCfg(base=base, stage="random", task=names[task], context_id=c, granularity="weight",
+                               selector="random", lr=s["lr"], **budgets[fkey]))
+    return runs
+
+
 @app.local_entrypoint()
 def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str = "",
          dry_run: bool = False, limit: int = 0, force: bool = False, tasks: str = "", spawn: bool = False,
@@ -466,9 +492,14 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
     bd = base.model_dump()
     cands = [(t, c) for t in sw.tasks for c in range(base.data.n_candidates)]
 
-    if stage in ("lr_tune", "main", "pilot", "sparsity", "range_check", "granularity"):
-        state = {} if dry_run else read_state.remote()
-        runs = expand_stage(stage, sw, base, state)
+    if stage in ("lr_tune", "main", "pilot", "sparsity", "range_check", "granularity", "random", "full_grid"):
+        if stage == "random":  # random selection at top-gradient's picked lrs; see _random_runs
+            runs = _random_runs(base)
+        else:  # full_grid: only the full fine-tuning runs of the granularity stage (finished ones are skipped)
+            state = {} if dry_run else read_state.remote()
+            runs = expand_stage("granularity" if stage == "full_grid" else stage, sw, base, state)
+            if stage == "full_grid":
+                runs = [r for r in runs if r.granularity == "full"]
         if limit:
             runs = runs[:limit]
         print(f"{stage}: {len(runs)} runs")

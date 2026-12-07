@@ -10,6 +10,7 @@ Tables (one row per run unless noted):
   cost_runs.csv     training time, peak memory and storage of every run
   loss_curves.csv   training loss per step (run_id, step, loss)
   cost_bench.csv    controlled timing/memory benchmark (one container per task, 3 repeats per setting)
+  random_runs.csv   random selection of individual weights at top-gradient's picked learning rates
 """
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ MATH_N_VAL = 300  # sfcd/tasks/math_methods.py: n_val
 
 def fetch() -> None:
     """modal volume get for everything the tables need (results JSONs, baselines, diagnostics)."""
-    items = ["results/sparsity", "results/granularity", "diagnostics/math_bench",
+    items = ["results/sparsity", "results/granularity", "results/random", "diagnostics/math_bench",
              "diagnostics/math_bench_students.json", "diagnostics/delta_norms_sparsity.json",
              "diagnostics/delta_norms_granularity.json"]
     items += [f"diagnostics/cost_bench_{t}.json" for t in KEPT]
@@ -74,14 +75,14 @@ def build() -> None:
         math[os.path.basename(f)[:-5]] = json.load(open(f))["overall"]
 
     runs = []
-    for stage in ("sparsity", "granularity"):
+    for stage in ("sparsity", "granularity", "random"):
         for r in _load(f"results/{stage}/**/*.json"):
             c = r["config"]
             if c["task"] not in TASKS or c["context_id"] not in KEPT[c["task"]]:
                 continue  # earlier task versions
             runs.append((stage, r))
 
-    p1, gran, cost, curves = [], [], [], []
+    p1, gran, cost, curves, rand = [], [], [], [], []
     for stage, r in runs:
         c = r["config"]
         b = base[(c["task"], c["context_id"])]
@@ -98,6 +99,9 @@ def build() -> None:
             "math_acc": math[r["run_id"]]["acc"] if r["run_id"] in math else "",
             "math_base": math["base"]["acc"] if c["task"] == "math_methods" else "",
         }
+        if stage == "random":
+            rand.append(row)
+            continue  # kept out of the phase-1, phase-2 and cost tables
         if stage == "sparsity" and c["granularity"] == "weight":
             p1.append(row)
         if stage == "granularity" or abs(row["fkey"] - 4.1667) < 1e-3:
@@ -117,6 +121,8 @@ def build() -> None:
     _write("gran_runs.csv", gran)
     _write("math_general.csv", m)
     _write("cost_runs.csv", cost)
+    if rand:
+        _write("random_runs.csv", rand)
     _write("loss_curves.csv", curves)
     _write("cost_bench.csv", cost_bench())
     _write("inference_tokens.csv", inference_tokens())

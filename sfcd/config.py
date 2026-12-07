@@ -75,7 +75,7 @@ class BaseCfg(BaseModel):
 
 class RunCfg(BaseModel):
     base: BaseCfg
-    stage: Literal["main", "lr_tune", "smoke", "sparsity", "granularity"] = "main"
+    stage: Literal["main", "lr_tune", "smoke", "sparsity", "granularity", "random"] = "main"
     task: str
     context_id: int
     granularity: Granularity

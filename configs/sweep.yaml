@@ -62,4 +62,5 @@ range_check:
 granularity:
   granularities: [row, block]
   blocks: [1]
-  full_lrs: [3.0e-6]   # full fine-tuning reference for cost (and accuracy), 1 lr
+  full_lrs: [1.0e-6, 3.0e-6, 1.0e-5]   # full fine-tuning reference; lr picked by the same one-SE rule
+                                       # (math needs SFCD_GPU=A100-80GB: out of memory on 40 GB)

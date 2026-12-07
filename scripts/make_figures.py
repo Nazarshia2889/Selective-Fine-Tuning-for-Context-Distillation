@@ -28,7 +28,7 @@ TASKS = ["Knowledge", "Arbitrary labels", "Math (digit sum mod 9)"]
 SHORT = {"Knowledge": "Knowledge Retrieval", "Arbitrary labels": "Label Mapping", "Math (digit sum mod 9)": "Mathematical Reasoning"}
 COLOR = {"Knowledge": "#1f6fb2", "Arbitrary labels": "#d9822b", "Math (digit sum mod 9)": "#3a8f5c"}
 GRANS = ["Weights", "Rows", "Blocks"]
-GCOLOR = {"Weights": "#4c4c4c", "Rows": "#8c8c8c", "Blocks": "#c8c8c8"}
+GCOLOR = {"Weights": "#4c4c4c", "Rows": "#8c8c8c", "Blocks": "#c8c8c8", "Full fine-tuning": "#ffffff"}
 FULL_W, COL_W = 6.75, 3.25  # NeurIPS text width / column-ish width, inches
 SHARES = [0.0001, 0.001, 0.01, 0.1, 1.0, 4.1667]
 GPU_GB = 40  # A100-40GB used for every run
@@ -135,9 +135,33 @@ def _share_axis(ax, shares):
     return xs
 
 
-def _picked_panel(ax, t, ps, col, base0, scale=100):
+def full_stats(gran: list[dict]) -> dict:
+    """task -> dict of mean/min/max for full fine-tuning at its picked lr (same one-SE rule)."""
+    rows = [r for r in gran if r["granularity"] == "Full fine-tuning"]
+    out = {}
+    for (t,), s in picks(rows, ("task",)).items():
+        d = {"lr": s["lr"]}
+        for col in ("student_test", "mmlu", "math_acc"):
+            vals = [f(r[col]) for r in s["runs"] if f(r[col]) is not None]
+            if vals:
+                d[col] = (st.mean(vals), min(vals), max(vals))
+        out[t] = d
+    return out
+
+
+def _picked_panel(ax, t, ps, col, base0, scale=100, full=None):
     shares = sorted(s for (tt, s) in ps if tt == t and col in ps[(tt, s)])
     xs = _share_axis(ax, shares)
+    if full is not None:  # extra tick at the right end: full fine-tuning (or out of memory)
+        xf = xs[-1] + 1
+        ax.set_xticks(xs + [xf], [share_label(0)] + [share_label(s) for s in shares] + ["Full"], rotation=45, ha="right")
+        ax.axvline(xf - 0.5, color="0.8", ls=":", lw=0.6)
+        fs = full.get(t, {}).get(col)
+        if fs:
+            ax.errorbar([xf], [fs[0] * scale], yerr=[[(fs[0] - fs[1]) * scale], [(fs[2] - fs[0]) * scale]], fmt="D",
+                        color="black", mfc="white", capsize=2, elinewidth=0.8, label="Full fine-tuning (picked LR)")
+        else:
+            ax.annotate("n/a", (xf, 0.5), xycoords=("data", "axes fraction"), ha="center", fontsize=6, color="0.4")
     m = [base0 * scale] + [ps[(t, s)][col][0] * scale for s in shares]
     lo = [0] + [(ps[(t, s)][col][0] - ps[(t, s)][col][1]) * scale for s in shares]
     hi = [0] + [(ps[(t, s)][col][2] - ps[(t, s)][col][0]) * scale for s in shares]
@@ -147,11 +171,11 @@ def _picked_panel(ax, t, ps, col, base0, scale=100):
     ax.plot(xs[:2], m[:2], "-", color=COLOR[t], lw=0.8, alpha=0.6)
 
 
-def fig_recovery(p1):
-    ps, base = picked_stats(p1), per_task_base(p1)
+def fig_recovery(p1, gran):
+    ps, base, full = picked_stats(p1), per_task_base(p1), full_stats(gran)
     fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.2), sharey=True)
     for ax, t in zip(axes, TASKS):
-        _picked_panel(ax, t, ps, "student_test", base[t]["untrained"])
+        _picked_panel(ax, t, ps, "student_test", base[t]["untrained"], full=full)
         ref_lines(ax, teacher=base[t]["teacher"] * 100)
         ax.set_title(SHORT[t])
         ax.set_ylim(0, 102)
@@ -161,16 +185,16 @@ def fig_recovery(p1):
     save(fig, "f3_accuracy_by_share")
 
 
-def fig_forgetting(p1, mathrows):
-    ps, base = picked_stats(p1), per_task_base(p1)
+def fig_forgetting(p1, mathrows, gran):
+    ps, base, full = picked_stats(p1), per_task_base(p1), full_stats(gran)
     fig, axes = plt.subplots(1, 4, figsize=(FULL_W, 2.2))
     for ax, t in zip(axes[:3], TASKS):
-        _picked_panel(ax, t, ps, "mmlu", base[t]["mmlu_base"])
+        _picked_panel(ax, t, ps, "mmlu", base[t]["mmlu_base"], full=full)
         ref_lines(ax, untrained=base[t]["mmlu_base"] * 100)
         ax.set(title=f"MMLU: {SHORT[t]}", ylim=(20, 40))
     axes[0].set_ylabel("Accuracy (%)")
     mb = next(float(r["math_acc"]) for r in mathrows if not r["run_id"])
-    _picked_panel(axes[3], TASKS[2], ps, "math_acc", mb)
+    _picked_panel(axes[3], TASKS[2], ps, "math_acc", mb, full=full)
     ref_lines(axes[3], untrained=mb * 100)
     axes[3].set(title=f"MATH: {SHORT[TASKS[2]]}", ylim=(0, 50))
     fig.tight_layout(w_pad=0.6)
@@ -248,25 +272,30 @@ def fig_efficiency(bench, tokens):
 
 # ----------------------------------------------------------------------------- F6: granularity
 def fig_granularity(gran):
-    rows = [r for r in gran if r["granularity"] in GRANS]
+    meths = GRANS + ["Full fine-tuning"]
+    rows = [r for r in gran if r["granularity"] in meths]
     pk = picks(rows, ("task", "granularity"))
     base = per_task_base(rows)
     fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.2), gridspec_kw={"width_ratios": [3, 3, 1.2]})
-    width = 0.26
+    width = 0.21
     for ax, col, title, tasks in [(axes[0], "student_test", "Task accuracy without context (%)", TASKS),
                                   (axes[1], "mmlu", "MMLU (%)", TASKS), (axes[2], "math_acc", "MATH (%)", TASKS[2:])]:
         for i, t in enumerate(tasks):
-            for j, g in enumerate(GRANS):
-                rs = pk[(t, g)]["runs"]
-                v = [float(r[col]) * 100 for r in rs if r[col] != ""]
+            for j, g in enumerate(meths):
+                x = i + (j - 1.5) * width
+                v = [float(r[col]) * 100 for r in pk[(t, g)]["runs"] if r[col] != ""] if (t, g) in pk else []
+                if not v:
+                    ax.text(x, 1, "n/a", ha="center", va="bottom", fontsize=5.5, rotation=90, color="0.4")
+                    continue
                 m = st.mean(v)
-                ax.bar(i + (j - 1) * width, m, width * 0.92, color=GCOLOR[g], edgecolor="black", lw=0.4, label=g if i == 0 else None)
+                ax.bar(x, m, width * 0.92, color=GCOLOR[g], edgecolor="black", lw=0.4,
+                       label=(g if g in GRANS else "Full fine-tuning") if i == 0 else None)
                 if len(v) > 1:
-                    ax.errorbar(i + (j - 1) * width, m, yerr=[[m - min(v)], [max(v) - m]], color="black", capsize=1.5, elinewidth=0.6)
+                    ax.errorbar(x, m, yerr=[[m - min(v)], [max(v) - m]], color="black", capsize=1.5, elinewidth=0.6)
             ref = {"student_test": base[t]["teacher"] * 100, "mmlu": base[t]["mmlu_base"] * 100,
                    "math_acc": next((float(r["math_base"]) * 100 for r in rows if r["task"] == t and r["math_base"]), None)}[col]
             if ref is not None:
-                ax.hlines(ref, i - 1.6 * width, i + 1.6 * width, color="black", ls="--" if col == "student_test" else ":", lw=0.8)
+                ax.hlines(ref, i - 2.1 * width, i + 2.1 * width, color="black", ls="--" if col == "student_test" else ":", lw=0.8)
         ax.set_xticks(range(len(tasks)), [SHORT[t] for t in tasks], rotation=0 if len(tasks) == 1 else 15)
         ax.set_title(title)
         if col == "mmlu":
@@ -274,7 +303,7 @@ def fig_granularity(gran):
     axes[0].plot([], [], "k--", lw=0.8, label="With context (teacher)")
     axes[0].plot([], [], "k:", lw=0.8, label="Untrained")
     fig.tight_layout(w_pad=0.8)
-    fig_legend(fig, axes[0], ncol=5, y=-0.08)
+    fig_legend(fig, axes[0], ncol=6, y=-0.1)
     save(fig, "f6_granularity")
 
 
@@ -389,6 +418,53 @@ def table_efficiency(bench):
     _wt("t3_efficiency", lines)
 
 
+# ----------------------------------------------------------------------------- random vs top-gradient selection
+def fig_random(p1, rand):
+    """Top-gradient (picked lr) vs random selection at the same lr: accuracy (top row) and MMLU (bottom row).
+    Mean over contexts with min-max bars."""
+    ps, base = picked_stats(p1), per_task_base(p1)
+    rnd = defaultdict(list)
+    for r in rand:
+        rnd[(r["task"], float(r["fkey"]))].append(r)
+    fig, axes = plt.subplots(2, 3, figsize=(FULL_W, 3.9), sharex=True)
+    for j, t in enumerate(TASKS):
+        shares = [s for s in SHARES if (t, s) in rnd]
+        xs = list(range(1, len(shares) + 1))  # x = 0 is the untrained model (0%)
+        for i, col in enumerate(("student_test", "mmlu")):
+            ax = axes[i, j]
+            b0 = (base[t]["untrained"] if col == "student_test" else base[t]["mmlu_base"]) * 100
+            top = [ps[(t, s)][col] for s in shares]
+            rv = [[float(r[col]) for r in rnd[(t, s)]] for s in shares]
+            rs = [(st.mean(v), min(v), max(v)) for v in rv]
+            for stats, dx, style, lab in ((top, -0.08, dict(fmt="o-", mfc=COLOR[t]), "Top-gradient"),
+                                          (rs, 0.08, dict(fmt="o--", mfc="white"), "Random")):
+                m = [s[0] * 100 for s in stats]
+                ax.errorbar([x + dx for x in xs], m, yerr=[[m[k] - stats[k][1] * 100 for k in range(len(xs))],
+                                                          [stats[k][2] * 100 - m[k] for k in range(len(xs))]],
+                            color=COLOR[t], capsize=2, elinewidth=0.8, label=lab, **style)
+                ax.plot([0, xs[0] + dx], [b0, m[0]], style["fmt"][1:], color=COLOR[t], lw=0.8, alpha=0.6)
+            ax.plot([0], [b0], "s", color="0.45", zorder=3)
+            if col == "student_test":
+                ref_lines(ax, teacher=base[t]["teacher"] * 100, untrained=base[t]["untrained"] * 100)
+                ax.set(title=SHORT[t], ylim=(0, 102))
+            else:
+                ref_lines(ax, untrained=base[t]["mmlu_base"] * 100)
+                ax.set(ylim=(20, 40))
+            ax.set_xticks([0] + xs, [share_label(0)] + [share_label(s) for s in shares], rotation=45, ha="right")
+        axes[1, j].set_xlabel("Share of weights trained")
+    axes[0, 0].set_ylabel("Test accuracy without context (%)")
+    axes[1, 0].set_ylabel("MMLU accuracy (%)")
+    fig.tight_layout(w_pad=0.6, h_pad=0.8)
+    L = plt.Line2D
+    h = [L([], [], color="0.3", marker="o", ls="-"), L([], [], color="0.3", marker="o", mfc="white", ls="--"),
+         (L([], [], color="0.45", ls=":", lw=0.9), L([], [], color="0.45", marker="s", ls="")),
+         L([], [], color="black", ls="--", lw=0.8)]
+    fig.legend(h, ["Top-gradient", "Random (same LR)", "Untrained (0%)", "With context (teacher)"],
+               loc="lower center", ncol=4, frameon=False,
+               bbox_to_anchor=(0.5, -0.05))
+    save(fig, "f9_random_vs_topgradient")
+
+
 def _wt(name, lines):
     TAB.mkdir(parents=True, exist_ok=True)
     (TAB / f"{name}.tex").write_text("\n".join(lines) + "\n")
@@ -399,13 +475,15 @@ if __name__ == "__main__":
     p1, gran, mathrows, cost = load("phase1_runs.csv"), load("gran_runs.csv"), load("math_general.csv"), load("cost_runs.csv")
     curves = load("loss_curves.csv")
     fig_lr_change_forgetting(p1)
-    fig_recovery(p1)
-    fig_forgetting(p1, mathrows)
+    fig_recovery(p1, gran)
+    fig_forgetting(p1, mathrows, gran)
     bench = load("cost_bench.csv")
     fig_efficiency(bench, load("inference_tokens.csv"))
     fig_granularity(gran)
     fig_boxplots(p1, mathrows)
     fig_loss(p1, curves)
+    if (DATA / "random_runs.csv").exists():
+        fig_random(p1, load("random_runs.csv"))
     table_tasks(p1)
     table_picked(p1)
     table_efficiency(bench)
