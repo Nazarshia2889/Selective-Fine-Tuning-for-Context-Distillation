@@ -2,6 +2,13 @@
 
     python scripts/export_results.py            # download + write results/paper/*.csv
     python scripts/export_results.py --no-fetch # rebuild the CSVs from an existing download
+    SFCD_VOLUME=my-vol python scripts/export_results.py   # a volume other than sfcd-vol
+    SFCD_VOLUME=my-vol python scripts/export_results.py --lora-only   # only lora_runs.csv, from a volume
+                                                                      # that holds just the LoRA stage
+
+Kept contexts come from data/kept.json on the volume. Tables whose inputs don't exist yet (MATH,
+cost benchmark, random, LoRA) are skipped, so this also works part-way through the experiment: after
+phase 1 it writes phase1_runs.csv, which the random and cost_bench stages read.
 
 Tables (one row per run unless noted):
   phase1_runs.csv   phase 1: individual weights at each share of weights and learning rate
@@ -27,28 +34,52 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REMOTE = ROOT / "outputs" / "remote"
 OUT = ROOT / "results" / "paper"
-VOLUME = "sfcd-vol"
+VOLUME = os.environ.get("SFCD_VOLUME", "sfcd-vol")
 
 TASKS = {"knowledge": "Knowledge", "arbitrary_labels": "Arbitrary labels", "math_methods": "Math (digit sum mod 9)"}
 GRAN = {"weight": "Weights", "row": "Rows", "block": "Blocks", "full": "Full fine-tuning", "lora": "LoRA"}
-KEPT = {"knowledge": [0, 1, 2], "arbitrary_labels": [0, 2, 3], "math_methods": [2]}
+KEPT = {"knowledge": [0, 1, 2], "arbitrary_labels": [0, 2, 3], "math_methods": [2]}  # the paper's; see kept()
 MATH_N_VAL = 300  # sfcd/tasks/math_methods.py: n_val
 
 
-def fetch() -> None:
-    """modal volume get for everything the tables need (results JSONs, baselines, diagnostics)."""
-    items = ["results/sparsity", "results/granularity", "results/random", "diagnostics/math_bench",
-             "diagnostics/math_bench_students.json", "diagnostics/delta_norms_sparsity.json",
-             "diagnostics/delta_norms_granularity.json"]
-    items += [f"diagnostics/cost_bench_{t}.json" for t in KEPT]
-    items += [f"data/{t}/c{c}/{f}" for t, cs in KEPT.items() for c in cs for f in ("baselines.json", "context.json", "test.jsonl")]
-    optional = ["results/lora", "diagnostics/delta_norms_lora.json"]  # absent until the LoRA stage has run
-    for it in items + optional:
-        dest = REMOTE / it
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        print("fetching", it)
-        subprocess.run([sys.executable, "-m", "modal", "volume", "get", "--force", VOLUME, it, str(dest.parent)],
-                       check=it not in optional, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL if it in optional else None)
+def kept() -> dict[str, list[int]]:
+    """task -> kept context ids, from the downloaded data/kept.json (the paper's KEPT if not downloaded)."""
+    p = REMOTE / "data" / "kept.json"
+    if not p.exists():
+        return KEPT
+    k = json.load(open(p))["kept"]
+    return {t: k[t] for t in TASKS if t in k}
+
+
+def _get(item: str, optional: bool) -> None:
+    dest = REMOTE / item
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    print("fetching", item, "(optional)" if optional else "")
+    subprocess.run([sys.executable, "-m", "modal", "volume", "get", "--force", VOLUME, item, str(dest.parent)],
+                   check=not optional, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL if optional else None)
+
+
+def fetch(lora_only: bool = False) -> None:
+    """modal volume get for everything the tables need (results JSONs, baselines, diagnostics). Items that
+    later stages produce are optional: missing ones are skipped."""
+    _get("data/kept.json", optional=False)
+    k = kept()
+    if lora_only:
+        for it in ["results/lora"] + [f"data/{t}/c{c}/baselines.json" for t, cs in k.items() for c in cs]:
+            _get(it, optional=False)
+        for it in ("diagnostics/delta_norms_lora.json", "diagnostics/math_bench"):
+            _get(it, optional=True)
+        return
+    required = ["results/sparsity"]
+    required += [f"data/{t}/c{c}/{f}" for t, cs in k.items() for c in cs for f in ("baselines.json", "context.json", "test.jsonl")]
+    optional = ["results/granularity", "results/random", "results/lora", "diagnostics/math_bench",
+                "diagnostics/math_bench_students.json", "diagnostics/delta_norms_sparsity.json",
+                "diagnostics/delta_norms_granularity.json", "diagnostics/delta_norms_lora.json"]
+    optional += [f"diagnostics/cost_bench_{t}.json" for t in k]
+    for it in required:
+        _get(it, optional=False)
+    for it in optional:
+        _get(it, optional=True)
 
 
 def _load(pattern: str) -> list[dict]:
@@ -56,6 +87,9 @@ def _load(pattern: str) -> list[dict]:
 
 
 def _write(name: str, rows: list[dict]) -> None:
+    if not rows:
+        print(f"skipped {name} (no rows yet)")
+        return
     OUT.mkdir(parents=True, exist_ok=True)
     with open(OUT / name, "w", newline="") as fh:
         w = csv.DictWriter(fh, list(rows[0].keys()))
@@ -64,23 +98,25 @@ def _write(name: str, rows: list[dict]) -> None:
     print(f"wrote {OUT / name} ({len(rows)} rows)")
 
 
-def build() -> None:
-    base = {(t, c): json.load(open(REMOTE / f"data/{t}/c{c}/baselines.json")) for t, cs in KEPT.items() for c in cs}
+def build(lora_only: bool = False) -> None:
+    """lora_only: write lora_runs.csv and nothing else (the other tables are left untouched)."""
+    K = kept()
+    base = {(t, c): json.load(open(REMOTE / f"data/{t}/c{c}/baselines.json")) for t, cs in K.items() for c in cs}
     change = {}
     for f in ("delta_norms_sparsity.json", "delta_norms_granularity.json", "delta_norms_lora.json"):
         p = REMOTE / "diagnostics" / f
         if p.exists():
             change.update({r["run_id"]: r["l2"] for r in json.load(open(p))})
-    students = json.load(open(REMOTE / "diagnostics/math_bench_students.json"))
-    math = {k: v["overall"] for k, v in students.items()}
+    sp = REMOTE / "diagnostics/math_bench_students.json"  # MATH check; includes the untrained model ("base")
+    math = {k: v["overall"] for k, v in json.load(open(sp)).items()} if sp.exists() else {}
     for f in glob.glob(str(REMOTE / "diagnostics/math_bench/**/*.json"), recursive=True):
         math[os.path.basename(f)[:-5]] = json.load(open(f))["overall"]
 
     runs = []
-    for stage in ("sparsity", "granularity", "random", "lora"):
+    for stage in ("lora",) if lora_only else ("sparsity", "granularity", "random", "lora"):
         for r in _load(f"results/{stage}/**/*.json"):
             c = r["config"]
-            if c["task"] not in TASKS or c["context_id"] not in KEPT[c["task"]]:
+            if c["task"] not in K or c["context_id"] not in K[c["task"]]:
                 continue  # earlier task versions
             runs.append((stage, r))
 
@@ -99,7 +135,7 @@ def build() -> None:
             "mmlu": r["mmlu"], "mmlu_base": r["mmlu_base"], "mmlu_drop": r["mmlu_forgetting"],
             "change_l2": change.get(r["run_id"], ""),
             "math_acc": math[r["run_id"]]["acc"] if r["run_id"] in math else "",
-            "math_base": math["base"]["acc"] if c["task"] == "math_methods" else "",
+            "math_base": math["base"]["acc"] if c["task"] == "math_methods" and "base" in math else "",
         }
         if stage == "random":
             rand.append(row)
@@ -119,30 +155,42 @@ def build() -> None:
                        "storage_mb": r["delta_bytes"] / 1e6, "answer_tokens": r.get("n_train_answer_tokens")})
         curves += [{"run_id": r["run_id"], "step": i, "loss": l} for i, l in enumerate(r.get("loss_curve") or [])]
 
+    if lora_only:
+        _write("lora_runs.csv", lora)
+        return
     m = [{"run_id": "", "model": "Untrained model", "granularity": "", "fkey": 0, "lr": "",
-          "math_acc": math["base"]["acc"], "hit_limit": math["base"]["hit_limit"]}]
-    for row in gran + p1:
+          "math_acc": math["base"]["acc"], "hit_limit": math["base"]["hit_limit"]}] if "base" in math else []
+    for row in gran + p1 if m else []:
         if row["math_acc"] != "" and not any(x["run_id"] == row["run_id"] for x in m):
             m.append({"run_id": row["run_id"], "model": f"{row['granularity']} {row['fkey']:g}%", "granularity": row["granularity"],
                       "fkey": row["fkey"], "lr": row["lr"], "math_acc": row["math_acc"], "hit_limit": math[row["run_id"]]["hit_limit"]})
     _write("phase1_runs.csv", p1)
     _write("gran_runs.csv", gran)
-    _write("math_general.csv", m)
+    if m:
+        _write("math_general.csv", m)
     _write("cost_runs.csv", cost)
     if rand:
         _write("random_runs.csv", rand)
     if lora:
         _write("lora_runs.csv", lora)
     _write("loss_curves.csv", curves)
-    _write("cost_bench.csv", cost_bench())
-    _write("inference_tokens.csv", inference_tokens())
+    bench = cost_bench(K)
+    if bench:
+        _write("cost_bench.csv", bench)
+    try:
+        _write("inference_tokens.csv", inference_tokens(K))
+    except ImportError as e:  # needs torch + transformers locally
+        print(f"skipped inference_tokens.csv ({e})")
 
 
-def cost_bench() -> list[dict]:
+def cost_bench(k: dict) -> list[dict]:
     """Rows of diagnostics/cost_bench_<task>.json (sfcd/analysis/cost_bench.py); fkey = % of eligible weights."""
     rows = []
-    for t in KEPT:
-        d = json.load(open(REMOTE / f"diagnostics/cost_bench_{t}.json"))
+    for t in k:
+        p = REMOTE / f"diagnostics/cost_bench_{t}.json"
+        if not p.exists():
+            continue
+        d = json.load(open(p))
         for r in d["rows"]:
             method = f"Full fine-tuning ({r['full_scope']})" if r["granularity"] == "full" else "Weights"
             rows.append({"task": TASKS[t], "method": method, "fkey": round(r["n_trained"] / r["n_eligible"] * 100, 4),
@@ -152,7 +200,7 @@ def cost_bench() -> list[dict]:
     return rows
 
 
-def inference_tokens() -> list[dict]:
+def inference_tokens(k: dict) -> list[dict]:
     """Prompt length (tokens) per test query, with and without the context, using the real chat prompt."""
     from sfcd.config import load_base
     from sfcd.model import build_prompt, load_tokenizer
@@ -161,7 +209,7 @@ def inference_tokens() -> list[dict]:
     base = load_base(ROOT / "configs" / "base.yaml")
     tok = load_tokenizer(base.model.name)
     rows = []
-    for t, cs in KEPT.items():
+    for t, cs in k.items():
         task = get_task(t)
         for c in cs:
             ctx = json.load(open(REMOTE / f"data/{t}/c{c}/context.json"))["text"]
@@ -175,7 +223,8 @@ def inference_tokens() -> list[dict]:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("--lora-only", action="store_true", help="fetch and write only lora_runs.csv")
     a = ap.parse_args()
     if not a.no_fetch:
-        fetch()
-    build()
+        fetch(a.lora_only)
+    build(a.lora_only)

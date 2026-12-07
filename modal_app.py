@@ -594,9 +594,11 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
     if stage == "delta_norms_lora":  # spawned; result in diagnostics/delta_norms_lora.json
         print("spawned:", delta_norms.spawn("lora").object_id)
         return
-    if stage in ("math_bench_each", "math_bench_each_granularity"):  # spawned, one container per student
+    if stage in ("math_bench_each", "math_bench_each_granularity", "math_bench_each_lora"):
+        # spawned, one container per student; result in diagnostics/math_bench/<run_id>.json
         ids = [r.strip() for r in run_ids.split(",") if r.strip()]
-        run_stage = "granularity" if stage.endswith("granularity") else "sparsity"
+        run_stage = {"math_bench_each": "sparsity", "math_bench_each_granularity": "granularity",
+                     "math_bench_each_lora": "lora"}[stage]
         math_bench_run.spawn_map(ids, kwargs={"stage": run_stage})
         print(f"spawned {len(ids)} MATH checks")
         return
