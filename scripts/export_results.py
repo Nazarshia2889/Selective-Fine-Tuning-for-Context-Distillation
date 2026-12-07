@@ -11,6 +11,7 @@ Tables (one row per run unless noted):
   loss_curves.csv   training loss per step (run_id, step, loss)
   cost_bench.csv    controlled timing/memory benchmark (one container per task, 3 repeats per setting)
   random_runs.csv   random selection of individual weights at top-gradient's picked learning rates
+  lora_runs.csv     LoRA baseline (rank matched to a share's trainable-parameter count), every learning rate
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ OUT = ROOT / "results" / "paper"
 VOLUME = "sfcd-vol"
 
 TASKS = {"knowledge": "Knowledge", "arbitrary_labels": "Arbitrary labels", "math_methods": "Math (digit sum mod 9)"}
-GRAN = {"weight": "Weights", "row": "Rows", "block": "Blocks", "full": "Full fine-tuning"}
+GRAN = {"weight": "Weights", "row": "Rows", "block": "Blocks", "full": "Full fine-tuning", "lora": "LoRA"}
 KEPT = {"knowledge": [0, 1, 2], "arbitrary_labels": [0, 2, 3], "math_methods": [2]}
 MATH_N_VAL = 300  # sfcd/tasks/math_methods.py: n_val
 
@@ -41,12 +42,13 @@ def fetch() -> None:
              "diagnostics/delta_norms_granularity.json"]
     items += [f"diagnostics/cost_bench_{t}.json" for t in KEPT]
     items += [f"data/{t}/c{c}/{f}" for t, cs in KEPT.items() for c in cs for f in ("baselines.json", "context.json", "test.jsonl")]
-    for it in items:
+    optional = ["results/lora", "diagnostics/delta_norms_lora.json"]  # absent until the LoRA stage has run
+    for it in items + optional:
         dest = REMOTE / it
         dest.parent.mkdir(parents=True, exist_ok=True)
         print("fetching", it)
-        subprocess.run([sys.executable, "-m", "modal", "volume", "get", "--force", VOLUME, it, str(dest.parent)], check=True,
-                       stdout=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "-m", "modal", "volume", "get", "--force", VOLUME, it, str(dest.parent)],
+                       check=it not in optional, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL if it in optional else None)
 
 
 def _load(pattern: str) -> list[dict]:
@@ -65,7 +67,7 @@ def _write(name: str, rows: list[dict]) -> None:
 def build() -> None:
     base = {(t, c): json.load(open(REMOTE / f"data/{t}/c{c}/baselines.json")) for t, cs in KEPT.items() for c in cs}
     change = {}
-    for f in ("delta_norms_sparsity.json", "delta_norms_granularity.json"):
+    for f in ("delta_norms_sparsity.json", "delta_norms_granularity.json", "delta_norms_lora.json"):
         p = REMOTE / "diagnostics" / f
         if p.exists():
             change.update({r["run_id"]: r["l2"] for r in json.load(open(p))})
@@ -75,14 +77,14 @@ def build() -> None:
         math[os.path.basename(f)[:-5]] = json.load(open(f))["overall"]
 
     runs = []
-    for stage in ("sparsity", "granularity", "random"):
+    for stage in ("sparsity", "granularity", "random", "lora"):
         for r in _load(f"results/{stage}/**/*.json"):
             c = r["config"]
             if c["task"] not in TASKS or c["context_id"] not in KEPT[c["task"]]:
                 continue  # earlier task versions
             runs.append((stage, r))
 
-    p1, gran, cost, curves, rand = [], [], [], [], []
+    p1, gran, cost, curves, rand, lora = [], [], [], [], [], []
     for stage, r in runs:
         c = r["config"]
         b = base[(c["task"], c["context_id"])]
@@ -102,6 +104,12 @@ def build() -> None:
         if stage == "random":
             rand.append(row)
             continue  # kept out of the phase-1, phase-2 and cost tables
+        if stage == "lora":  # fkey = share trained (matched to a sparse budget); frac_changed = share changed (100%)
+            lora.append(row | {"lora_rank": r["lora_rank"], "target": c["budget_frac"] if c["budget_frac"] is not None
+                               else f"{c['budget_blocks']} block", "frac_changed": r["frac_eligible_changed"],
+                               "train_time_s": r["train_time_s"], "peak_mem_gb": r["peak_mem_gb"],
+                               "storage_mb": r["delta_bytes"] / 1e6})
+            continue
         if stage == "sparsity" and c["granularity"] == "weight":
             p1.append(row)
         if stage == "granularity" or abs(row["fkey"] - 4.1667) < 1e-3:
@@ -123,6 +131,8 @@ def build() -> None:
     _write("cost_runs.csv", cost)
     if rand:
         _write("random_runs.csv", rand)
+    if lora:
+        _write("lora_runs.csv", lora)
     _write("loss_curves.csv", curves)
     _write("cost_bench.csv", cost_bench())
     _write("inference_tokens.csv", inference_tokens())

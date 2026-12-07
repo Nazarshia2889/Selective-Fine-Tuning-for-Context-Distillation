@@ -56,14 +56,19 @@ def _one(paths: Paths, run: RunCfg) -> dict:
     base, device = run.base, get_device()
     model, tok = load_model(base.model, device)
     linears = eligible_linears(model)
-    mask = None
-    if run.granularity != "full":
+    mask, lora_rank = None, None
+    if run.granularity == "lora":
+        from sfcd.selection.selectors import budget_params
+        from sfcd.sparse.params import lora_rank_for_budget
+
+        lora_rank = lora_rank_for_budget(linears, budget_params(linears, run.budget_blocks, run.budget_frac))
+    elif run.granularity != "full":
         blob = torch.load(paths.scores(run.task, run.context_id), map_location="cpu")
         mask = select(blob["scores"], linears, run.granularity, run.budget_blocks, device=device,
                       budget_frac=run.budget_frac)
         del blob
         _free()
-    trainable = apply_selection(model, linears, run.granularity, mask, base.model.full_scope)
+    trainable = apply_selection(model, linears, run.granularity, mask, base.model.full_scope, lora_rank)
     n = count_params(trainable)
     examples = _sft_examples(paths, base, run.task, run.context_id, tok)
     out = {"n_trained": n, "n_eligible": sum(li.numel for li in linears)}
