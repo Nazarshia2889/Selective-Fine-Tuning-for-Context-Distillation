@@ -465,6 +465,88 @@ def fig_random(p1, rand):
     save(fig, "f9_random_vs_topgradient")
 
 
+# ----------------------------------------------------------------------------- F10/F11: LoRA baseline
+LORA_BUDGETS = [("0.01", "1.0", "1%"), ("1 block", "4.1667", "4.2%")]  # lora_runs.csv target, phase-1 fkey, label
+
+
+def _lora_picks(p1, gran, lora):
+    """method -> task -> picked runs: sparse weights and LoRA at each matched budget, plus full fine-tuning."""
+    wp = picks(p1, ("task", "fkey"))
+    lp = picks(lora, ("task", "target"))
+    fp = picks([r for r in gran if r["granularity"] == "Full fine-tuning"], ("task",))
+    out = {}
+    for target, fk, lab in LORA_BUDGETS:
+        out[f"Weights {lab}"] = {t: wp[(t, fk)]["runs"] for t in TASKS if (t, fk) in wp}
+        out[f"LoRA {lab}"] = {t: lp[(t, target)]["runs"] for t in TASKS if (t, target) in lp}
+    out["Full fine-tuning"] = {t: fp[(t,)]["runs"] for t in TASKS if (t,) in fp}
+    return out
+
+
+def fig_lora(p1, gran, lora, mathrows):
+    """LoRA vs top-gradient individual weights at the same trainable-parameter budget (1% and 4.2%), each at its
+    picked lr, plus full fine-tuning: task accuracy, MMLU and MATH. Bars = mean over contexts, whiskers = min-max."""
+    pk = _lora_picks(p1, gran, lora)
+    base = per_task_base(p1)
+    math0 = next(float(r["math_acc"]) for r in mathrows if not r["run_id"]) * 100
+    style = {"Weights 1%": dict(color="#b0b0b0"), "LoRA 1%": dict(color="#b0b0b0", hatch="////"),
+             "Weights 4.2%": dict(color="#4c4c4c"), "LoRA 4.2%": dict(color="#4c4c4c", hatch="////"),
+             "Full fine-tuning": dict(color="#ffffff")}
+    meths = list(style)
+    fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.2), gridspec_kw={"width_ratios": [3, 3, 1.2]})
+    width = 0.16
+    for ax, col, title, tasks in [(axes[0], "student_test", "Task accuracy without context (%)", TASKS),
+                                  (axes[1], "mmlu", "MMLU (%)", TASKS), (axes[2], "math_acc", "MATH (%)", TASKS[2:])]:
+        for i, t in enumerate(tasks):
+            for j, g in enumerate(meths):
+                x = i + (j - 2) * width
+                v = [float(r[col]) * 100 for r in pk[g].get(t, []) if r.get(col, "") != ""]
+                if not v:
+                    ax.text(x, 1, "n/a", ha="center", va="bottom", fontsize=5.5, rotation=90, color="0.4")
+                    continue
+                m = st.mean(v)
+                ax.bar(x, m, width * 0.92, edgecolor="black", lw=0.4, label=g if i == 0 else None, **style[g])
+                if len(v) > 1:
+                    ax.errorbar(x, m, yerr=[[m - min(v)], [max(v) - m]], color="black", capsize=1.5, elinewidth=0.6)
+            ref = {"student_test": base[t]["teacher"] * 100, "mmlu": base[t]["mmlu_base"] * 100, "math_acc": math0}[col]
+            ax.hlines(ref, i - 2.7 * width, i + 2.7 * width, color="black", ls="--" if col == "student_test" else ":", lw=0.8)
+        ax.set_xticks(range(len(tasks)), [SHORT[t] for t in tasks], rotation=0 if len(tasks) == 1 else 15)
+        ax.set_title(title)
+        if col == "mmlu":
+            ax.set_ylim(20, 40)
+    axes[0].plot([], [], "k--", lw=0.8, label="With context (teacher)")
+    axes[0].plot([], [], "k:", lw=0.8, label="Untrained")
+    fig.tight_layout(w_pad=0.8)
+    fig_legend(fig, axes[0], ncol=7, y=-0.1)
+    save(fig, "f10_lora_vs_weights")
+
+
+def fig_lora_change(p1, lora):
+    """Change size vs MMLU for every run (all lrs and contexts) at the matched budgets: top-gradient individual
+    weights (filled) vs LoRA (open). Same axes as f2(b)."""
+    fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.3), sharey=True)
+    for ax, (target, fk, lab) in zip(axes, LORA_BUDGETS):
+        for t in TASKS:
+            w = [r for r in p1 if r["task"] == t and r["fkey"] == fk and r["change_l2"]]
+            lo = [r for r in lora if r["task"] == t and r["target"] == target and r["change_l2"]]
+            ax.scatter([float(r["change_l2"]) for r in w], [float(r["mmlu"]) * 100 for r in w], s=9, alpha=0.8,
+                       color=COLOR[t], linewidths=0)
+            ax.scatter([float(r["change_l2"]) for r in lo], [float(r["mmlu"]) * 100 for r in lo], s=11, alpha=0.9,
+                       facecolors="white", edgecolors=COLOR[t], linewidths=0.8)
+        base = st.mean(float(r["mmlu_base"]) for r in p1) * 100
+        ax.axhline(base, color="0.45", ls=":", lw=0.9)
+        ax.set(xscale="log", xlabel=r"Change size $\|\Delta\theta\|_2$ (log)", ylim=(20, 40))
+        ax.set_title(f"({'ab'[LORA_BUDGETS.index((target, fk, lab))]}) {lab} of weights trained", loc="left")
+    axes[0].set_ylabel("MMLU accuracy (%)")
+    L = plt.Line2D
+    h = [L([], [], marker="o", ls="", color=COLOR[t], ms=4) for t in TASKS]
+    h += [L([], [], marker="o", ls="", color="0.3", ms=4), L([], [], marker="o", ls="", mfc="white", color="0.3", ms=4),
+          L([], [], color="0.45", ls=":", lw=0.9)]
+    fig.tight_layout(w_pad=0.8)
+    fig.legend(h, [SHORT[t] for t in TASKS] + ["Weights (top-gradient)", "LoRA", "Untrained"],
+               loc="lower center", ncol=6, frameon=False, bbox_to_anchor=(0.5, -0.08))
+    save(fig, "f11_lora_change_vs_forgetting")
+
+
 def _wt(name, lines):
     TAB.mkdir(parents=True, exist_ok=True)
     (TAB / f"{name}.tex").write_text("\n".join(lines) + "\n")
@@ -484,6 +566,10 @@ if __name__ == "__main__":
     fig_loss(p1, curves)
     if (DATA / "random_runs.csv").exists():
         fig_random(p1, load("random_runs.csv"))
+    if (DATA / "lora_runs.csv").exists():
+        lora = load("lora_runs.csv")
+        fig_lora(p1, gran, lora, mathrows)
+        fig_lora_change(p1, lora)
     table_tasks(p1)
     table_picked(p1)
     table_efficiency(bench)
