@@ -29,8 +29,10 @@ image = (
     modal.Image.debian_slim(python_version="3.11")
     .uv_pip_install(
         # torch 2.9 + flash-linear-attention: fused kernels for Qwen3.5's linear-attention layers
-        # (~2.3x faster training than the PyTorch fallback; same math up to float rounding)
-        "torch==2.9.1", "transformers>=4.57", "accelerate", "datasets", "safetensors",
+        # (~2.3x faster training than the PyTorch fallback; same math up to float rounding).
+        # transformers pinned to the version of every paper run (cost_bench.csv): newer releases call the HF
+        # kernels hub on every model.train()/eval() switch and get rate-limited (429) during generation.
+        "torch==2.9.1", "transformers==5.24.0", "accelerate", "datasets", "safetensors",
         "pydantic>=2", "pyyaml", "pandas", "wandb", "flash-linear-attention", "einops",
     )
     .env({"HF_HOME": f"{ROOT}/hf", "TOKENIZERS_PARALLELISM": "false"})
