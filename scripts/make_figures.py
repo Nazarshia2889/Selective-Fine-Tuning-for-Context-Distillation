@@ -28,7 +28,7 @@ TASKS = ["Knowledge", "Arbitrary labels", "Math (digit sum mod 9)"]
 SHORT = {"Knowledge": "Knowledge Retrieval", "Arbitrary labels": "Label Mapping", "Math (digit sum mod 9)": "Mathematical Reasoning"}
 COLOR = {"Knowledge": "#1f6fb2", "Arbitrary labels": "#d9822b", "Math (digit sum mod 9)": "#3a8f5c"}
 GRANS = ["Weights", "Rows", "Blocks"]
-GCOLOR = {"Weights": "#4c4c4c", "Rows": "#8c8c8c", "Blocks": "#c8c8c8", "Full fine-tuning": "#ffffff"}
+GCOLOR = {"Weights": "#4c4c4c", "Rows": "#8c8c8c", "Blocks": "#c8c8c8", "LoRA": "#e6e6e6", "Full fine-tuning": "#ffffff"}
 FULL_W, COL_W = 6.75, 3.25  # NeurIPS text width / column-ish width, inches
 SHARES = [0.0001, 0.001, 0.01, 0.1, 1.0, 4.1667]
 GPU_GB = 40  # A100-40GB used for every run
@@ -102,8 +102,9 @@ def picked_stats(p1: list[dict]) -> dict:
 
 
 # ----------------------------------------------------------------------------- F2: lr -> change -> forgetting
-def fig_lr_change_forgetting(p1):
-    fig, (a, b) = plt.subplots(1, 2, figsize=(FULL_W, 2.3))
+def fig_lr_change_forgetting(p1, lora=None):
+    fig, axs = plt.subplots(1, 3 if lora else 2, figsize=(FULL_W, 2.3))
+    a, b = axs[0], axs[1]
     grays = plt.cm.Greys([0.35 + 0.6 * i / (len(SHARES) - 1) for i in range(len(SHARES))])
     for sh, c in zip(SHARES, grays):
         g = defaultdict(list)
@@ -113,7 +114,8 @@ def fig_lr_change_forgetting(p1):
         lrs = sorted(g)
         a.plot(lrs, [st.mean(g[l]) for l in lrs], "o-", color=c, label=share_label(sh))
     a.set(xscale="log", yscale="log", xlabel="Learning rate", ylabel=r"Change size $\|\Delta\theta\|_2$")
-    a.legend(title="Share of weights", ncol=2, frameon=False, title_fontsize=7)
+    a.legend(title="Share of weights", ncol=2, frameon=False, title_fontsize=7, fontsize=6, loc="lower right",
+             handlelength=1.2, columnspacing=0.8)
     a.set_title("(a) Change size grows with the learning rate", loc="left")
     for t in TASKS:
         rs = [r for r in p1 if r["task"] == t and r["change_l2"]]
@@ -122,8 +124,27 @@ def fig_lr_change_forgetting(p1):
     base = st.mean(float(r["mmlu_base"]) for r in p1) * 100
     b.axhline(base, color="0.45", ls=":", lw=0.9, label="Untrained")
     b.set(xscale="log", xlabel=r"Change size $\|\Delta\theta\|_2$ (log)", ylabel="MMLU accuracy (%)", ylim=(20, 40))
-    b.legend(frameon=False, ncol=2)
+    if not lora:
+        b.legend(frameon=False, ncol=2)
     b.set_title("(b) Larger changes forget more", loc="left")
+    if lora:  # (c) same axes, matched budgets only: sparse weights (filled) vs LoRA (open), every lr and context
+        c = axs[2]
+        for t in TASKS:
+            w = [r for r in p1 if r["task"] == t and r["fkey"] in ("1.0", "4.1667") and r["change_l2"]]
+            lo = [r for r in lora if r["task"] == t and r["change_l2"]]
+            c.scatter([float(r["change_l2"]) for r in w], [float(r["mmlu"]) * 100 for r in w], s=8, alpha=0.8,
+                      color=COLOR[t], linewidths=0)
+            c.scatter([float(r["change_l2"]) for r in lo], [float(r["mmlu"]) * 100 for r in lo], s=10, alpha=0.9,
+                      facecolors="white", edgecolors=COLOR[t], linewidths=0.8)
+        c.axhline(base, color="0.45", ls=":", lw=0.9)
+        c.set(xscale="log", xlabel=r"Change size $\|\Delta\theta\|_2$ (log)", ylim=(20, 40))
+        L = plt.Line2D
+        c.set_title("(c) LoRA forgets less at the same size", loc="left")
+        fig.tight_layout(w_pad=0.6)
+        h = [L([], [], marker="o", ls="", color=COLOR[t], ms=4) for t in TASKS] + [L([], [], color="0.45", ls=":", lw=0.9),
+             L([], [], marker="o", ls="", color="0.3", ms=4), L([], [], marker="o", ls="", mfc="white", color="0.3", ms=4)]
+        fig.legend(h, [SHORT[t] for t in TASKS] + ["Untrained", "(c) Weights, 1% and 4.2%", "(c) LoRA, same budgets"],
+                   loc="lower center", ncol=6, frameon=False, bbox_to_anchor=(0.5, -0.1))
     save(fig, "f2_lr_change_forgetting")
 
 
@@ -149,7 +170,21 @@ def full_stats(gran: list[dict]) -> dict:
     return out
 
 
-def _picked_panel(ax, t, ps, col, base0, scale=100, full=None):
+def lora_stats(lora: list[dict]) -> dict:
+    """(task, matched phase-1 share) -> {col: (mean, min, max)} for LoRA at its picked lr."""
+    out = {}
+    for (t, target), s in picks(lora, ("task", "target")).items():
+        fk = next(float(fk) for tg, fk, _ in LORA_BUDGETS if tg == target)
+        d = {}
+        for col in ("student_test", "mmlu", "math_acc"):
+            vals = [f(r[col]) for r in s["runs"] if f(r[col]) is not None]
+            if vals:
+                d[col] = (st.mean(vals), min(vals), max(vals))
+        out[(t, fk)] = d
+    return out
+
+
+def _picked_panel(ax, t, ps, col, base0, scale=100, full=None, lora=None):
     shares = sorted(s for (tt, s) in ps if tt == t and col in ps[(tt, s)])
     xs = _share_axis(ax, shares)
     if full is not None:  # extra tick at the right end: full fine-tuning (or out of memory)
@@ -169,36 +204,46 @@ def _picked_panel(ax, t, ps, col, base0, scale=100, full=None):
                 label="Student (picked LR)")
     ax.plot([xs[0]], [m[0]], "s", color="0.45", label="Untrained (0%)")
     ax.plot(xs[:2], m[:2], "-", color=COLOR[t], lw=0.8, alpha=0.6)
+    if lora:  # LoRA at the matched trainable-parameter budget, offset right of the share's point
+        pts = [(xs[1 + shares.index(s)] + 0.3, d[col]) for (tt, s), d in sorted(lora.items())
+               if tt == t and s in shares and col in d]
+        if pts:
+            ax.errorbar([x for x, _ in pts], [v[0] * scale for _, v in pts],
+                        yerr=[[(v[0] - v[1]) * scale for _, v in pts], [(v[2] - v[0]) * scale for _, v in pts]],
+                        fmt="^", color="black", mfc="white", ms=4, capsize=2, elinewidth=0.8, ls="none",
+                        label="LoRA, same no. of trained parameters")
 
 
-def fig_recovery(p1, gran):
+def fig_recovery(p1, gran, lora=None):
     ps, base, full = picked_stats(p1), per_task_base(p1), full_stats(gran)
+    ls = lora_stats(lora) if lora else None
     fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.2), sharey=True)
     for ax, t in zip(axes, TASKS):
-        _picked_panel(ax, t, ps, "student_test", base[t]["untrained"], full=full)
+        _picked_panel(ax, t, ps, "student_test", base[t]["untrained"], full=full, lora=ls)
         ref_lines(ax, teacher=base[t]["teacher"] * 100)
         ax.set_title(SHORT[t])
         ax.set_ylim(0, 102)
     axes[0].set_ylabel("Test accuracy without context (%)")
     fig.tight_layout(w_pad=0.6)
-    fig_legend(fig, axes[1], y=-0.08)
+    fig_legend(fig, axes[1], ncol=5, y=-0.13)
     save(fig, "f3_accuracy_by_share")
 
 
-def fig_forgetting(p1, mathrows, gran):
+def fig_forgetting(p1, mathrows, gran, lora=None):
     ps, base, full = picked_stats(p1), per_task_base(p1), full_stats(gran)
+    ls = lora_stats(lora) if lora else None
     fig, axes = plt.subplots(1, 4, figsize=(FULL_W, 2.2))
     for ax, t in zip(axes[:3], TASKS):
-        _picked_panel(ax, t, ps, "mmlu", base[t]["mmlu_base"], full=full)
+        _picked_panel(ax, t, ps, "mmlu", base[t]["mmlu_base"], full=full, lora=ls)
         ref_lines(ax, untrained=base[t]["mmlu_base"] * 100)
         ax.set(title=f"MMLU: {SHORT[t]}", ylim=(20, 40))
     axes[0].set_ylabel("Accuracy (%)")
     mb = next(float(r["math_acc"]) for r in mathrows if not r["run_id"])
-    _picked_panel(axes[3], TASKS[2], ps, "math_acc", mb, full=full)
+    _picked_panel(axes[3], TASKS[2], ps, "math_acc", mb, full=full, lora=ls)
     ref_lines(axes[3], untrained=mb * 100)
     axes[3].set(title=f"MATH: {SHORT[TASKS[2]]}", ylim=(0, 50))
     fig.tight_layout(w_pad=0.6)
-    fig_legend(fig, axes[0], y=-0.1)
+    fig_legend(fig, axes[0], ncol=5, y=-0.13)
     save(fig, "f4_forgetting_by_share")
 
 
@@ -271,31 +316,32 @@ def fig_efficiency(bench, tokens):
 
 
 # ----------------------------------------------------------------------------- F6: granularity
-def fig_granularity(gran):
-    meths = GRANS + ["Full fine-tuning"]
-    rows = [r for r in gran if r["granularity"] in meths]
+def fig_granularity(gran, lora=None):
+    """Methods at 4.2%: weights, rows, blocks, LoRA (matched trainable parameters) and full fine-tuning."""
+    meths = GRANS + (["LoRA"] if lora else []) + ["Full fine-tuning"]
+    rows = [r for r in gran if r["granularity"] in meths] + [r for r in (lora or []) if r["target"] == "1 block"]
     pk = picks(rows, ("task", "granularity"))
     base = per_task_base(rows)
     fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.2), gridspec_kw={"width_ratios": [3, 3, 1.2]})
-    width = 0.21
+    width = 0.8 / len(meths)
     for ax, col, title, tasks in [(axes[0], "student_test", "Task accuracy without context (%)", TASKS),
                                   (axes[1], "mmlu", "MMLU (%)", TASKS), (axes[2], "math_acc", "MATH (%)", TASKS[2:])]:
         for i, t in enumerate(tasks):
             for j, g in enumerate(meths):
-                x = i + (j - 1.5) * width
+                x = i + (j - (len(meths) - 1) / 2) * width
                 v = [float(r[col]) * 100 for r in pk[(t, g)]["runs"] if r[col] != ""] if (t, g) in pk else []
                 if not v:
                     ax.text(x, 1, "n/a", ha="center", va="bottom", fontsize=5.5, rotation=90, color="0.4")
                     continue
                 m = st.mean(v)
-                ax.bar(x, m, width * 0.92, color=GCOLOR[g], edgecolor="black", lw=0.4,
-                       label=(g if g in GRANS else "Full fine-tuning") if i == 0 else None)
+                ax.bar(x, m, width * 0.92, color=GCOLOR[g], edgecolor="black", lw=0.4, hatch="////" if g == "LoRA" else None,
+                       label=g if i == 0 else None)
                 if len(v) > 1:
                     ax.errorbar(x, m, yerr=[[m - min(v)], [max(v) - m]], color="black", capsize=1.5, elinewidth=0.6)
             ref = {"student_test": base[t]["teacher"] * 100, "mmlu": base[t]["mmlu_base"] * 100,
                    "math_acc": next((float(r["math_base"]) * 100 for r in rows if r["task"] == t and r["math_base"]), None)}[col]
             if ref is not None:
-                ax.hlines(ref, i - 2.1 * width, i + 2.1 * width, color="black", ls="--" if col == "student_test" else ":", lw=0.8)
+                ax.hlines(ref, i - 0.45, i + 0.45, color="black", ls="--" if col == "student_test" else ":", lw=0.8)
         ax.set_xticks(range(len(tasks)), [SHORT[t] for t in tasks], rotation=0 if len(tasks) == 1 else 15)
         ax.set_title(title)
         if col == "mmlu":
@@ -303,7 +349,7 @@ def fig_granularity(gran):
     axes[0].plot([], [], "k--", lw=0.8, label="With context (teacher)")
     axes[0].plot([], [], "k:", lw=0.8, label="Untrained")
     fig.tight_layout(w_pad=0.8)
-    fig_legend(fig, axes[0], ncol=6, y=-0.1)
+    fig_legend(fig, axes[0], ncol=7, y=-0.1)
     save(fig, "f6_granularity")
 
 
@@ -556,18 +602,18 @@ def _wt(name, lines):
 if __name__ == "__main__":
     p1, gran, mathrows, cost = load("phase1_runs.csv"), load("gran_runs.csv"), load("math_general.csv"), load("cost_runs.csv")
     curves = load("loss_curves.csv")
-    fig_lr_change_forgetting(p1)
-    fig_recovery(p1, gran)
-    fig_forgetting(p1, mathrows, gran)
+    lora = load("lora_runs.csv") if (DATA / "lora_runs.csv").exists() else None
+    fig_lr_change_forgetting(p1, lora)
+    fig_recovery(p1, gran, lora)
+    fig_forgetting(p1, mathrows, gran, lora)
     bench = load("cost_bench.csv")
     fig_efficiency(bench, load("inference_tokens.csv"))
-    fig_granularity(gran)
+    fig_granularity(gran, lora)
     fig_boxplots(p1, mathrows)
     fig_loss(p1, curves)
     if (DATA / "random_runs.csv").exists():
         fig_random(p1, load("random_runs.csv"))
-    if (DATA / "lora_runs.csv").exists():
-        lora = load("lora_runs.csv")
+    if lora:  # standalone LoRA figures (not in the paper; f2(c), f3, f4 and f6 carry LoRA)
         fig_lora(p1, gran, lora, mathrows)
         fig_lora_change(p1, lora)
     table_tasks(p1)

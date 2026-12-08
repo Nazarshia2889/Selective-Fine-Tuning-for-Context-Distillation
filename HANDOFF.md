@@ -58,7 +58,8 @@ whose inputs don't exist yet. `README.md` has the full re-run procedure, with `T
   contexts and baselines from `sfcd-vol`). `results/lora/`, `deltas/lora/`, `diagnostics/delta_norms_lora.json` and
   `diagnostics/math_bench/<run_id>.json` are only there, not on `sfcd-vol`.
   Re-export with `SFCD_VOLUME=sfcd-lora python scripts/export_results.py --lora-only`.
-- **Not done.** LoRA is not in any figure yet (`make_figures.py`). r = 1 (0.14%) was skipped.
+- **In the paper figures.** LoRA is in `f2` (panel c), `f3`, `f4` (triangles) and `f6` (hatched bar). `f10`/`f11` are
+  standalone versions, not used in the paper. r = 1 (0.14%) was skipped.
 
 ## Environment
 - The Modal image now pins `transformers==5.24.0`, the version of every paper run. A fresh build without the pin
