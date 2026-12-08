@@ -64,3 +64,15 @@ granularity:
   blocks: [1]
   full_lrs: [1.0e-6, 3.0e-6, 1.0e-5]   # full fine-tuning reference; lr picked by the same one-SE rule
                                        # (math needs SFCD_GPU=A100-80GB: out of memory on 40 GB)
+
+# ---------------------------------------------------------------- LoRA baseline
+# LoRA (alpha = 2r, so scale 2; no dropout) on every eligible linear, rank capped per layer at
+# min(r, d_in, d_out). r is matched to each budget's trainable-parameter count with the cap applied,
+# computed from the layer shapes at run time. For Qwen3.5-0.8B (by the layer shapes in its config):
+#   1 block (4.2%) -> r = 32 (4.23%; the 36 linear-attention 1024->16 projections get rank 16)
+#   1%             -> r = 7  (0.95%; no layer is capped)
+# Each budget uses its phase-1 lr band above (1 block: 1e-5..3e-4, 1%: 3e-5..1e-3), picked by the same
+# one-SE rule. 7 contexts x 2 budgets x 4 lrs = 56 runs.
+lora:
+  fractions: [0.01]
+  blocks: [1]

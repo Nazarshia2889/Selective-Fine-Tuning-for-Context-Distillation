@@ -178,8 +178,9 @@ def _git_sha() -> str | None:
 
 
 def stage_train_eval(paths: Paths, run: RunCfg, force: bool = False) -> dict:
-    from sfcd.selection.selectors import random_scores, select
-    from sfcd.sparse.params import apply_selection, count_params, delta_nbytes, export_delta, merge_into_base
+    from sfcd.selection.selectors import budget_params, random_scores, select
+    from sfcd.sparse.params import (LORA_ALPHA_PER_RANK, apply_selection, count_params, delta_nbytes,
+                                    export_delta, lora_rank_for_budget, merge_into_base)
     from sfcd.train import train_sft
 
     rid = run.run_id()
@@ -198,8 +199,10 @@ def stage_train_eval(paths: Paths, run: RunCfg, force: bool = False) -> dict:
     n_total = sum(p.numel() for p in model.parameters())
 
     # --- selection
-    mask, sel_meta = None, {}
-    if run.granularity != "full":
+    mask, sel_meta, lora_rank = None, {}, None
+    if run.granularity == "lora":  # no selection: the budget only sets the rank
+        lora_rank = lora_rank_for_budget(linears, budget_params(linears, run.budget_blocks, run.budget_frac))
+    elif run.granularity != "full":
         t0 = time.time()
         if run.selector == "random":
             scores = random_scores(linears, _random_seed(run))
@@ -211,8 +214,13 @@ def stage_train_eval(paths: Paths, run: RunCfg, force: bool = False) -> dict:
         sel_meta["select_time_s"] = time.time() - t0
         _free()
 
-    trainable = apply_selection(model, linears, run.granularity, mask, base.model.full_scope)
+    trainable = apply_selection(model, linears, run.granularity, mask, base.model.full_scope, lora_rank)
     n_trainable = count_params(trainable)
+    # Share of eligible weights whose value changes: equal to the trained share for sparse methods, but
+    # all of them for LoRA (merged B A is dense) and full fine-tuning.
+    frac_changed = 1.0 if run.granularity in ("lora", "full") else n_trainable / n_eligible
+    # lora_rank is the global rank; capped layers use min(r, d_in, d_out), always with alpha = 2 x their rank
+    lora_meta = ({"lora_rank": lora_rank, "lora_scale": LORA_ALPHA_PER_RANK} if lora_rank is not None else {})
 
     # --- logging
     wb = None
@@ -254,7 +262,8 @@ def stage_train_eval(paths: Paths, run: RunCfg, force: bool = False) -> dict:
         "mask_checksum": mask.checksum() if mask else None,
         "mask_blocks": mask.blocks if mask and mask.granularity == "block" else None,
         "n_total_params": n_total, "n_eligible_params": n_eligible, "n_trainable_params": n_trainable,
-        "frac_eligible_trained": n_trainable / n_eligible,
+        "frac_eligible_trained": n_trainable / n_eligible, "frac_eligible_changed": frac_changed,
+        **lora_meta,
         **{f"sel_{k}": v for k, v in sel_meta.items()},
         **stats,
         "delta_bytes": nbytes,
@@ -375,6 +384,14 @@ def apply_saved_delta(model, granularity: str, delta: dict[str, torch.Tensor]) -
                 d = delta[f"{name}.delta"].to(w.device, w.dtype)
                 idx = idx.to(w.device, torch.long)
                 (w.view(-1) if granularity == "weight" else w).index_add_(0, idx, d)
+        elif granularity == "lora":  # lora_B is saved pre-scaled: W += lora_B @ lora_A
+            for key, a in delta.items():
+                if not key.endswith(".lora_A"):
+                    continue
+                name = key[: -len(".lora_A")]
+                w = model.get_submodule(name).weight
+                b = delta[f"{name}.lora_B"]
+                w.add_((b.float() @ a.float()).to(w.device, w.dtype))
         else:
             params = dict(model.named_parameters())
             for name, v in delta.items():

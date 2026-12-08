@@ -26,17 +26,46 @@ Paper (NeurIPS style) lives in Overleaf. `paper/main.tex` here is a snapshot and
 python scripts/export_results.py      # pulls from the Modal volume -> results/paper/*.csv
 PYTHONPATH=. python scripts/make_figures.py   # -> paper/figures/*.pdf, paper/tables/*.tex
 ```
-The `inference_tokens.csv` step needs torch locally. The other CSVs don't.
+The `inference_tokens.csv` step needs torch locally (it is skipped without it). The other CSVs don't.
+`export_results.py` reads the volume from `SFCD_VOLUME` and the kept contexts from `data/kept.json`, and skips tables
+whose inputs don't exist yet. `README.md` has the full re-run procedure, with `TODO (Arshia)` notes still to fill in.
 
-## Next: LoRA baseline (agreed design, not built)
-- Match the **trainable-parameter count**, not the share of weights changed. Put LoRA on all eligible linears (standard placement).
-- Rank for a target share: `r ≈ share × 497.6M / Σ_linears(d_in + d_out)`. Compute it exactly from the layer shapes.
-  - Rough mapping: r=1 ≈ 0.15%, r≈8 ≈ 1%, r≈30 ≈ 4.2%.
-  - LoRA cannot reach 0.0001–0.01%.
-- Ranks: about 4.2% (joins the granularity comparison) and about 1%. Optionally r=1.
-- Each rank gets its own 4-lr grid (about 1e-4–1e-3), picked by the same rule, on all 7 contexts. 2 ranks = 56 runs, about $8.
-- Implementation: a small LoRA wrapper next to `RowDeltaLinear` / `WeightDeltaLinear` in `sfcd/sparse/params.py`. Merge it into the base weights for eval. No peft needed.
-- Report "share of weights changed" too. Merged LoRA changes 100% of the weights it touches, which tests whether forgetting depends on how many weights are touched or on the size of the change (ties to Biderman et al. 2024).
+## Done: LoRA baseline (`--stage lora`, branch `lora-baseline`)
+- **Design.** `LoRALinear` in `sfcd/sparse/params.py` on every eligible linear, alpha = 2r (scale 2), no dropout,
+  merged into the base weights for eval. No peft.
+  - Matched on **trainable-parameter count**: the rank is solved at run time from the layer shapes, so that
+    Σ min(r, d_in, d_out)·(d_in + d_out) is closest to the budget. Each layer's rank is capped at min(r, d_in, d_out).
+  - 1 block (4.2%) → r = 32 (4.23%; the 36 linear-attention 1024→16 projections get rank 16). 1% → r = 7 (0.95%).
+  - Each budget uses its phase-1 lr band (4.2%: 1e-5…3e-4; 1%: 3e-5…1e-3), picked by the same one-SE rule.
+    7 contexts × 2 budgets × 4 lrs = 56 runs.
+  - Results also record `frac_eligible_changed` (100% for LoRA and full fine-tuning).
+- **Results** (`results/paper/lora_runs.csv`, at the picked lr, mean over contexts):
+
+  | Task (teacher) | LoRA 1% | Weights 1% | LoRA 4.2% | Weights 4.2% | Full FT |
+  |---|---|---|---|---|---|
+  | Knowledge (0.990) | 0.993 | 0.977 | 0.997 | 0.998 | 0.988 |
+  | Arbitrary labels (0.482) | 0.487 | 0.485 | 0.507 | 0.493 | 0.512 |
+  | Math (0.792) | 0.778 | 0.858 | 0.840 | 0.820 | 0.822 |
+
+  - LoRA matches sparse weights on Knowledge and Arbitrary labels. It is lower on math at 1% (one context).
+  - **Forgetting.** MMLU drop ≤ 0.01 at every picked lr, like full fine-tuning (blocks: 0.056–0.081).
+    MATH (175 problems, ±3.7 pts): LoRA 4.2% 0.440, LoRA 1% 0.406, untrained 0.417, full FT 0.417, sparse weights 0.354.
+  - **Change size.** At the same lr, LoRA's L2 change is about the same as sparse weights', but forgetting differs:
+    Knowledge 1% at lr 3e-4 changes by 4.7 (LoRA) vs 4.2 (weights), with MMLU −4.1 vs +4.3 pts.
+    This suggests the spread of the change matters more than its size (Biderman et al. 2024). It is one comparison so far.
+  - LoRA's MATH drops sharply at higher lrs (0.22–0.29 at the top of each grid). The picked lrs are the lowest in each grid.
+- **Where the data is.** The runs were made in Yash's Modal workspace, volume `sfcd-lora` (a copy of the 7 kept
+  contexts and baselines from `sfcd-vol`). `results/lora/`, `deltas/lora/`, `diagnostics/delta_norms_lora.json` and
+  `diagnostics/math_bench/<run_id>.json` are only there, not on `sfcd-vol`.
+  Re-export with `SFCD_VOLUME=sfcd-lora python scripts/export_results.py --lora-only`.
+- **Not done.** LoRA is not in any figure yet (`make_figures.py`). r = 1 (0.14%) was skipped.
+
+## Environment
+- The Modal image now pins `transformers==5.24.0`, the version of every paper run. A fresh build without the pin
+  resolved a newer release that calls the HF kernels hub on every `model.train()`/`eval()` switch and crashed
+  generation with 429 rate limits. Other packages are still unpinned and update on a rebuild (numerically harmless).
+- Stages that spawn and return (`delta_norms*`, `cost_bench`, the MATH checks) need `modal run --detach`.
+  Without it the app stops and the spawned work is cancelled.
 
 ## Other open ideas
 - **Harder generalisation test for Knowledge Retrieval.** Add reverse lookups and two-fact questions to the test split only. The current test reuses the trained facts with new wording.

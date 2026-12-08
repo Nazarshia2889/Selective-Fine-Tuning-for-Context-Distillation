@@ -9,7 +9,7 @@ from typing import Literal, Optional
 import yaml
 from pydantic import BaseModel, Field
 
-Granularity = Literal["weight", "row", "block", "full"]
+Granularity = Literal["weight", "row", "block", "full", "lora"]
 Selector = Literal["topk", "random", "none"]
 
 
@@ -75,12 +75,13 @@ class BaseCfg(BaseModel):
 
 class RunCfg(BaseModel):
     base: BaseCfg
-    stage: Literal["main", "lr_tune", "smoke", "sparsity", "granularity", "random"] = "main"
+    stage: Literal["main", "lr_tune", "smoke", "sparsity", "granularity", "random", "lora"] = "main"
     task: str
     context_id: int
     granularity: Granularity
+    # For lora, the budget sets the rank: the trainable-parameter count is matched to this many weights.
     budget_blocks: Optional[int] = None  # None for full fine-tuning (or when budget_frac is used)
-    budget_frac: Optional[float] = None  # fraction of eligible weights (weight/row only)
+    budget_frac: Optional[float] = None  # fraction of eligible weights (weight/row/lora)
     selector: Selector = "topk"
     lr: float
 
@@ -95,6 +96,8 @@ class RunCfg(BaseModel):
     def name(self) -> str:
         if self.granularity == "full":
             core = "full"
+        elif self.granularity == "lora":
+            core = f"lora-f{self.budget_frac * 100:g}pct" if self.budget_frac is not None else f"lora-b{self.budget_blocks}"
         elif self.budget_frac is not None:
             core = f"{self.granularity}-f{self.budget_frac * 100:g}pct-{self.selector}"
         else:
@@ -130,6 +133,18 @@ class SparsityCfg(BaseModel):
                 return b.lrs
         raise KeyError(f"fraction {f} is in no band")
 
+    def lrs_for_blocks(self, n: int) -> list[float]:
+        for b in self.bands:
+            if n in b.blocks:
+                return b.lrs
+        raise KeyError(f"{n} blocks is in no band")
+
+
+class LoraCfg(BaseModel):
+    """LoRA baseline budgets; each budget sets the rank and uses that budget's phase-1 lr band."""
+    fractions: list[float] = []
+    blocks: list[int] = []
+
 
 class SubsetItem(BaseModel):
     task: str
@@ -157,6 +172,7 @@ class SweepCfg(BaseModel):
     pilot: Optional["PilotCfg"] = None
     range_check: list[SubsetItem] = []  # phase-1 runs (band lrs) for a few task/fraction pairs
     granularity: Optional["GranularityCfg"] = None
+    lora: Optional[LoraCfg] = None  # LoRA baseline: budgets (-> rank), lrs from the sparsity bands
 
 
 class GranularityCfg(BaseModel):
@@ -289,6 +305,18 @@ def expand_granularity(sweep: SweepCfg, base: BaseCfg, kept: dict | None = None)
     return runs
 
 
+def expand_lora(sweep: SweepCfg, base: BaseCfg, kept: dict | None = None) -> list[RunCfg]:
+    """LoRA on all eligible linears, rank matched to each budget's trainable-parameter count (the rank is
+    computed from the layer shapes at run time). Each budget uses the lr band phase 1 used for that share
+    of weights. Every kept context."""
+    lc, sp = sweep.lora, sweep.sparsity
+    budgets = ([({"budget_frac": f}, sp.lrs_for_fraction(f)) for f in lc.fractions]
+               + [({"budget_blocks": b}, sp.lrs_for_blocks(b)) for b in lc.blocks])
+    return [RunCfg(base=base, stage="lora", task=task, context_id=cid, granularity="lora", selector="none",
+                   lr=lr, **b)
+            for task, cid in _contexts(sweep, base, kept) for b, lrs in budgets for lr in lrs]
+
+
 def expand_stage(stage: str, sweep: SweepCfg, base: BaseCfg, state: dict) -> list[RunCfg]:
     """state: {"kept": task -> context ids, "best_lr": granularity -> lr} (either may be None)."""
     if stage == "lr_tune":
@@ -303,6 +331,8 @@ def expand_stage(stage: str, sweep: SweepCfg, base: BaseCfg, state: dict) -> lis
         return expand_range_check(sweep, base)
     if stage == "granularity":
         return expand_granularity(sweep, base, state.get("kept"))
+    if stage == "lora":
+        return expand_lora(sweep, base, state.get("kept"))
     raise ValueError(f"unknown run stage {stage!r}")
 
 

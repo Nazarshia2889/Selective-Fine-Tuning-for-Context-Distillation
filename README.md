@@ -1,1 +1,232 @@
-# Selective-Fine-Tuning-for-Context-Distillation
+# Selective Fine-Tuning for Context Distillation
+
+Context distillation moves what a model knows *with* a context in its prompt into its weights, so it can
+answer *without* the context. The teacher is the model with the context in its prompt. The student is the
+same model, without the context, fine-tuned on the teacher's answers.
+
+This repository asks how few weights that needs. We train only a small share of the weights of
+**Qwen3.5-0.8B** and measure two things: how much of the teacher's accuracy the student recovers, and how
+much general ability it loses ("forgetting", measured on MMLU and MATH).
+
+- **Eligible weights:** the 497.6M weights of the `nn.Linear` layers in the 24 transformer blocks
+  (embeddings, norms and `lm_head` are never trained).
+- **Selection:** "top-gradient" picks the weights with the largest accumulated gradient on the
+  distillation data, as individual weights, whole rows or whole blocks.
+- **Tasks** (`sfcd/tasks/`), with the contexts kept by the teacher filter:
+
+  | Task | Context | Kept contexts |
+  |---|---|---|
+  | `knowledge` | 10 fictional people with 5 facts each | 3 |
+  | `arbitrary_labels` | topic classification with classes renamed to unrelated words | 3 |
+  | `math_methods` | a method for computing a digit sum mod 9 | 1 |
+
+  `arbitrary_labels` builds its examples from AG News (`fancyzhx/ag_news` on Hugging Face). The exact
+  contexts and prompts are listed in [`paper/TASKS.md`](paper/TASKS.md).
+
+## The experiment
+
+| Part | What it measures | Runs |
+|---|---|---|
+| Phase 1: sparsity | individual weights, 0.0001% to 4.2% of eligible weights, 4 learning rates per share | 168 (+10 pilot) |
+| Phase 2: granularity | weights vs rows vs blocks at 4.2%, plus full fine-tuning | 77 |
+| Random selection | random weights at each share, at top-gradient's picked learning rate | 42 |
+| LoRA baseline | LoRA with its rank matched to the trainable-parameter count of 4.2% and 1% | 56 |
+| Cost benchmark | training time and peak GPU memory, 3 repeats, one container per task | 3 containers |
+| General MATH check | MATH accuracy of every math student and of the untrained model | — |
+
+A learning rate is picked for each task and setting by a one-standard-error rule with a teacher cap,
+using validation accuracy only (`sfcd/analysis/select_rule.py`).
+
+## Repository layout
+
+```
+configs/base.yaml        model, data, training, eval settings shared by every run
+configs/sweep.yaml       which runs each stage launches (shares, learning-rate grids, LoRA budgets)
+sfcd/                    the library: tasks, selection, sparse/LoRA training, evaluation, pipeline stages
+modal_app.py             launcher: every stage runs on Modal GPUs; artifacts live on a Modal Volume
+scripts/export_results.py   downloads results from the volume and writes results/paper/*.csv
+scripts/make_figures.py     builds paper/figures/*.pdf and paper/tables/*.tex from those CSVs
+results/paper/           the paper's result tables (committed)
+tests/                   offline tests on a tiny random model
+```
+
+## Setup
+
+You need Python 3.10+, a [Modal](https://modal.com) account (all GPU work runs there) and, optionally,
+a [Weights & Biases](https://wandb.ai) account.
+
+```bash
+pip install -e ".[modal,dev,paper]"
+modal setup                                          # authenticate the Modal CLI
+modal secret create wandb WANDB_API_KEY=<your key>   # training logs to W&B
+```
+
+If you don't use W&B, still create the secret (any value). Then add `--overrides wandb.mode=disabled`
+to every training stage. Note that this changes the run ids; see [Reproducibility](#reproducibility).
+
+Launching stages only needs `modal`, `pydantic` and `pyyaml` locally. The tests and the
+inference-token table need `torch` and `transformers` locally as well.
+
+The Modal image pins `torch==2.9.1` and `transformers==5.24.0`, the versions every paper run used.
+
+## Reproduce the figures from the saved results (no GPU)
+
+```bash
+PYTHONPATH=. python scripts/make_figures.py   # results/paper/*.csv -> paper/figures/*.pdf, paper/tables/*.tex
+```
+
+## Re-run the whole experiment
+
+Every command runs from the repository root. Each stage is `modal run modal_app.py --stage <name>`.
+
+Settings come from environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SFCD_VOLUME` | `sfcd-vol` | Modal Volume holding data, results and diagnostics (created if missing) |
+| `SFCD_GPU` | `A100-40GB` | GPU type |
+| `SFCD_MAX_CONTAINERS` | `20` | maximum parallel containers |
+
+Useful flags for training stages:
+
+- `--dry-run` lists the runs a stage would launch, without launching them.
+- `--limit N` launches only the first N runs. Do this with `--limit 1` before every large stage.
+- `--spawn`, used with `modal run --detach`, submits all runs and returns, so your machine can sleep.
+- Some stages always submit their work and return (`delta_norms*`, `cost_bench`, the MATH checks). Run
+  these with `modal run --detach`. Without it the app stops as soon as the command returns and the
+  submitted work is cancelled.
+- `--force` re-runs finished runs. Without it, a stage skips every run that already has a result, so an
+  interrupted or partly failed stage can simply be launched again.
+- `--tasks a,b` restricts a stage to some tasks.
+
+Check progress at any time:
+
+```bash
+modal run modal_app.py --stage progress   # finished runs per stage
+```
+
+### 1. Prepare data, teacher answers, baselines and gradient scores
+
+```bash
+modal run modal_app.py --stage prep
+```
+
+This builds every candidate context (seed 0) and generates the teacher's answers. It then keeps the
+contexts where the teacher beats the no-context model by at least 20 points on validation
+(`data/kept.json`). Finally it scores the untrained model on MMLU and computes the gradient scores
+used for top-gradient selection. The paper kept `knowledge` 0, 1, 2; `arbitrary_labels` 0, 2, 3; and
+`math_methods` 2.
+
+`prep` runs while your terminal stays connected. Every later stage reads `data/kept.json`.
+
+> **TODO (Arshia):** Was the paper's prep a single `--stage prep` run? Did any repair stage
+> (`rebaseline`, `reeval`, `rescore_mmlu`) change numbers that appear in the paper, or were those fixes
+> for problems the current code no longer has? If any step is still needed, add it here.
+
+### 2. Phase 1: sparsity
+
+```bash
+modal run modal_app.py --stage pilot --tasks knowledge                # 12 runs
+modal run --detach modal_app.py --stage sparsity --spawn              # 168 runs
+```
+
+The pilot (knowledge, context 0, a wide learning-rate grid at 0.01% and 2%) adds the 2% point and 10
+extra rows to phase 1. Its two runs that fall inside the phase-1 grid are reused, not repeated.
+
+### 3. Phase 2: granularity and full fine-tuning
+
+```bash
+modal run --detach modal_app.py --stage granularity --spawn                 # 77 runs
+SFCD_GPU=A100-80GB modal run modal_app.py --stage full_grid --tasks math_methods
+```
+
+Full fine-tuning on the math task runs out of memory on a 40 GB GPU (long answers). Those 3 runs fail
+in the `granularity` stage. Run them again on an 80 GB GPU with the second command.
+
+> **TODO (Arshia):** Confirm that math full fine-tuning was the only setting that needed the 80 GB GPU.
+
+### 4. Change sizes and the first export
+
+```bash
+modal run --detach modal_app.py --stage delta_norms               # size of each phase-1 weight change
+modal run --detach modal_app.py --stage delta_norms_granularity
+python scripts/export_results.py                         # -> results/paper/*.csv
+```
+
+The export skips tables whose inputs don't exist yet. At this point it writes `phase1_runs.csv`,
+`gran_runs.csv`, `cost_runs.csv` and `loss_curves.csv`. The next step needs `phase1_runs.csv`.
+
+### 5. Random selection, LoRA and the cost benchmark
+
+`random` and `cost_bench` read the picked learning rates from your `results/paper/phase1_runs.csv`.
+`lora` only needs `configs/sweep.yaml`.
+
+> **TODO (Arshia):** Confirm that the paper's `random` and `cost_bench` runs used a `phase1_runs.csv`
+> exported after phase 1 had finished, in this order.
+
+```bash
+modal run --detach modal_app.py --stage random --spawn   # 42 runs
+modal run --detach modal_app.py --stage lora --spawn     # 56 runs
+modal run --detach modal_app.py --stage cost_bench       # 3 containers, one per task
+modal run --detach modal_app.py --stage delta_norms_lora # after the LoRA runs finish
+```
+
+For LoRA, the rank is computed from the layer shapes so that the trainable-parameter count matches the
+budget. Each layer's rank is capped at min(r, d_in, d_out), with alpha = 2r. For Qwen3.5-0.8B that gives
+r = 32 (4.23%) and r = 7 (0.95%). Each budget uses the learning-rate grid phase 1 used at that share.
+
+### 6. General MATH check of the math students
+
+Run this after step 4 (it needs the exported run ids). The first command checks the untrained model
+and every phase-1 math student, in one container. The second checks the phase-2 math students, one
+container each.
+
+```bash
+P1=$(python -c "import csv; print(','.join(r['run_id'] for r in csv.DictReader(open('results/paper/phase1_runs.csv')) if r['task'].startswith('Math')))")
+G=$(python -c "import csv; print(','.join(r['run_id'] for r in csv.DictReader(open('results/paper/gran_runs.csv')) if r['task'].startswith('Math') and r['stage'] == 'granularity'))")
+modal run --detach modal_app.py --stage math_bench_students --run-ids "$P1"
+modal run --detach modal_app.py --stage math_bench_each_granularity --run-ids "$G"
+```
+
+> **TODO (Arshia):** Replace these with the commands actually used for the paper, if they differ.
+> 2 of the 15 phase-2 math runs in `results/paper/gran_runs.csv` have no MATH score. Which ones, and is
+> that deliberate? If they should be skipped, say so here.
+
+### 7. Final export and figures
+
+```bash
+python scripts/export_results.py
+PYTHONPATH=. python scripts/make_figures.py
+```
+
+LoRA results go to `results/paper/lora_runs.csv`. The figure script doesn't plot them yet. If the LoRA
+stage ran on a separate volume, export it on its own:
+`SFCD_VOLUME=<volume> python scripts/export_results.py --lora-only` writes only `lora_runs.csv`.
+
+### Other analyses
+
+> **TODO (Arshia):** `modal_app.py` has further stages that this README doesn't cover: the task probes
+> (`probe`, `probe_method`, `probe_math_methods`, used to choose the tasks and the math context), the
+> MATH decoding check (`math_bench`, `decoding_check`), `overlap` and `mmlu_check`. List any whose
+> results appear in the paper (e.g. in an appendix), with their commands, and delete this note.
+
+## Reproducibility
+
+- **Run ids:** a run id is a hash of the run's full configuration. With the default configs your run
+  ids match the paper's (the `run_id` column in `results/paper/*.csv`). Any `--overrides` changes them.
+- **Determinism:** data generation is seeded. Teacher generation and GPU training are not guaranteed to
+  be bit-for-bit deterministic, so expect small differences (an occasional changed answer), not
+  identical numbers.
+- **Kept contexts:** if your teacher filter keeps different contexts than the paper's, every stage and
+  the export follow your `data/kept.json`.
+- **Cost:** a training run takes a few minutes on an A100-40GB, roughly $0.10–0.30 per run on Modal.
+
+> **TODO (Arshia):** Replace the cost line with the actual cost and wall-clock time of each stage
+> (prep, pilot, phase 1, phase 2, random, cost benchmark, MATH check), and the total.
+
+## Tests
+
+```bash
+pytest                          # offline tests on a tiny random-init model
+python scripts/run_local.py     # end-to-end smoke run of the pipeline on CPU, no Modal
+```

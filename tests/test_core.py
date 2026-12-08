@@ -233,14 +233,14 @@ def test_micro_batches_match_full_batch_gradient(tiny):
         torch.testing.assert_close(p.grad, full[n], atol=1e-6, rtol=1e-4)
 
 
-@pytest.mark.parametrize("gran", ["weight", "row", "block", "full"])
+@pytest.mark.parametrize("gran", ["weight", "row", "block", "full", "lora"])
 def test_saved_delta_roundtrip(tiny, gran):
     from sfcd.pipeline import apply_saved_delta
 
     model = copy.deepcopy(tiny)
     lin = eligible_linears(model)
-    mask = None if gran == "full" else select(random_scores(lin, 4), lin, gran, 1)
-    params = apply_selection(model, lin, gran, mask)
+    mask = None if gran in ("full", "lora") else select(random_scores(lin, 4), lin, gran, 1)
+    params = apply_selection(model, lin, gran, mask, lora_rank=2 if gran == "lora" else None)
     opt = torch.optim.AdamW(params, lr=1e-2)
     for _ in range(2):
         model(**_batch()).loss.backward()
@@ -403,3 +403,88 @@ def test_pick_lr_one_se_rule_with_teacher_cap():
     # teacher cap: teacher val 0.65 is below best - SE, so the smallest lr reaching 0.65 wins
     rs = [run(1e-4, 0.70, teacher=0.65), run(3e-4, 0.77, teacher=0.65), run(1e-3, 0.80, teacher=0.65)]
     assert picks(rs, ("task", "fkey"))[("t", 1.0)]["lr"] == 1e-4
+
+
+# ----------------------------------------------------------------------------- LoRA baseline
+
+
+def test_lora_rank_matches_budget_and_starts_at_base(tiny):
+    from sfcd.sparse.params import count_params, lora_rank_for_budget
+
+    model = copy.deepcopy(tiny)
+    lin = eligible_linears(model)
+    per_rank = sum(li.in_features + li.out_features for li in lin)
+    assert lora_rank_for_budget(lin, 3 * per_rank) == 3
+    assert lora_rank_for_budget(lin, int(3.4 * per_rank)) == 3
+    assert lora_rank_for_budget(lin, 1) == 1  # never below rank 1
+    r = lora_rank_for_budget(lin, budget_params(lin, budget_blocks=1))
+    with torch.no_grad():
+        before = model(**_batch()).logits
+    params = apply_selection(model, lin, "lora", None, lora_rank=r)
+    assert count_params(params) == r * per_rank  # r is below every layer's smaller side here
+    assert all(p.requires_grad for p in params)
+    assert not any(p.requires_grad for n, p in model.named_parameters() if not n.endswith((".A", ".B")))
+    with torch.no_grad():
+        torch.testing.assert_close(model(**_batch()).logits, before)  # B = 0 at init
+
+
+def test_lora_rank_capped_per_layer(tiny):
+    """Tiny Qwen2: k/v projections are 32 -> 16, everything else has min side 32."""
+    from sfcd.sparse.params import LoRALinear, count_params, lora_n_params, lora_rank_for_budget
+
+    model = copy.deepcopy(tiny)
+    lin = eligible_linears(model)
+    params = apply_selection(model, lin, "lora", None, lora_rank=20)
+    for li in lin:
+        m = model.get_submodule(li.name)
+        assert isinstance(m, LoRALinear)
+        assert m.A.shape[0] == min(20, li.in_features, li.out_features)
+        assert m.scale == 2  # alpha = 2 x the layer's own rank
+    assert {model.get_submodule(li.name).A.shape[0] for li in lin} == {16, 20}
+    assert count_params(params) == lora_n_params(lin, 20)
+    # the solver accounts for the cap: an exact capped count gives back its rank, and a budget past
+    # full rank everywhere stops at the largest useful rank
+    assert lora_rank_for_budget(lin, lora_n_params(lin, 24)) == 24
+    assert lora_rank_for_budget(lin, 10 ** 9) == 32
+
+
+def test_lora_merge_matches_wrapped_and_changes_every_weight(tiny):
+    model = copy.deepcopy(tiny)
+    lin = eligible_linears(model)
+    params = apply_selection(model, lin, "lora", None, lora_rank=2)
+    opt = torch.optim.AdamW(params, lr=1e-2)
+    for _ in range(3):
+        model(**_batch()).loss.backward()
+        opt.step()
+        opt.zero_grad()
+    with torch.no_grad():
+        wrapped = model(**_batch(1)).logits
+    merge_into_base(model)
+    with torch.no_grad():
+        torch.testing.assert_close(model(**_batch(1)).logits, wrapped, atol=1e-5, rtol=1e-4)
+    orig = dict(tiny.named_parameters())
+    for li in lin:
+        w = model.get_submodule(li.name).weight
+        assert (w != orig[li.param_name]).float().mean() > 0.99  # dense change, unlike sparse methods
+    for n, p in model.named_parameters():
+        if n not in {li.param_name for li in lin}:
+            assert torch.equal(p, orig[n]), n  # embeddings, norms, lm_head untouched
+
+
+def test_lora_stage_runs():
+    from sfcd.config import expand_lora, expand_stage
+
+    sw = load_sweep("configs/sweep.yaml")
+    base = load_base(sw.base_config)
+    kept = {"arbitrary_labels": [0, 2, 3], "knowledge": [0, 1, 2], "math_methods": [2]}
+    runs = expand_lora(sw, base, kept)
+    assert len(runs) == 7 * 2 * 4  # 7 contexts x 2 budgets x 4 lrs
+    assert len({r.run_id() for r in runs}) == len(runs)
+    assert {r.granularity for r in runs} == {"lora"} and {r.stage for r in runs} == {"lora"}
+    assert {r.name().split("-lr")[0].split("-", 2)[-1] for r in runs if r.task == "knowledge"} == {
+        "lora-f1pct", "lora-b1"}
+    # each budget uses its phase-1 lr band
+    k0 = [r for r in runs if r.task == "knowledge" and r.context_id == 0]
+    assert sorted(r.lr for r in k0 if r.budget_frac == 0.01) == [3e-5, 1e-4, 3e-4, 1e-3]
+    assert sorted(r.lr for r in k0 if r.budget_blocks == 1) == [1e-5, 3e-5, 1e-4, 3e-4]
+    assert [r.run_id() for r in expand_stage("lora", sw, base, {"kept": kept})] == [r.run_id() for r in runs]

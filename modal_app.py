@@ -5,6 +5,7 @@
     modal run modal_app.py --stage select_lr
     modal run modal_app.py --stage main          # 171 runs (162 selective + 9 full), fanned out
     modal run modal_app.py --stage aggregate     # writes ./results/*.csv locally
+    modal run --detach modal_app.py --stage lora --spawn   # LoRA baseline, 56 runs (results/lora/)
     modal run modal_app.py --stage main --dry-run --limit 3
 
 Requires a Modal secret named "wandb" containing WANDB_API_KEY (or pass --overrides wandb.mode=disabled).
@@ -28,8 +29,10 @@ image = (
     modal.Image.debian_slim(python_version="3.11")
     .uv_pip_install(
         # torch 2.9 + flash-linear-attention: fused kernels for Qwen3.5's linear-attention layers
-        # (~2.3x faster training than the PyTorch fallback; same math up to float rounding)
-        "torch==2.9.1", "transformers>=4.57", "accelerate", "datasets", "safetensors",
+        # (~2.3x faster training than the PyTorch fallback; same math up to float rounding).
+        # transformers pinned to the version of every paper run (cost_bench.csv): newer releases call the HF
+        # kernels hub on every model.train()/eval() switch and get rate-limited (429) during generation.
+        "torch==2.9.1", "transformers==5.24.0", "accelerate", "datasets", "safetensors",
         "pydantic>=2", "pyyaml", "pandas", "wandb", "flash-linear-attention", "einops",
     )
     .env({"HF_HOME": f"{ROOT}/hf", "TOKENIZERS_PARALLELISM": "false"})
@@ -168,7 +171,7 @@ def reeval(task: str, cid: int, stage: str = "main") -> dict:
 def progress() -> str:
     paths = _setup()
     lines = []
-    for stage in ("lr_tune", "main", "sparsity", "granularity", "random"):
+    for stage in ("lr_tune", "main", "sparsity", "granularity", "random", "lora"):
         d = paths.results_dir(stage)
         lines.append(f"{stage}: {len(list(d.glob('*.json'))) if d.exists() else 0} finished")
     return "\n".join(lines)
@@ -339,7 +342,9 @@ def delta_norms(stage: str = "sparsity", tasks: list[str] | None = None) -> list
         if not dp.exists():
             continue
         d = load_file(str(dp))
-        if c["granularity"] in ("block", "full"):  # saved as the new weights, not the change: subtract the base
+        if c["granularity"] == "lora":  # the change is the dense lora_B @ lora_A of each layer
+            vals = [d[k[: -len("lora_A")] + "lora_B"].float() @ v.float() for k, v in d.items() if k.endswith(".lora_A")]
+        elif c["granularity"] in ("block", "full"):  # saved as the new weights, not the change: subtract the base
             if base_params is None:
                 from sfcd.config import BaseCfg
                 from sfcd.model import load_model
@@ -492,7 +497,8 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
     bd = base.model_dump()
     cands = [(t, c) for t in sw.tasks for c in range(base.data.n_candidates)]
 
-    if stage in ("lr_tune", "main", "pilot", "sparsity", "range_check", "granularity", "random", "full_grid"):
+    if stage in ("lr_tune", "main", "pilot", "sparsity", "range_check", "granularity", "random", "full_grid",
+                 "lora"):
         if stage == "random":  # random selection at top-gradient's picked lrs; see _random_runs
             runs = _random_runs(base)
         else:  # full_grid: only the full fine-tuning runs of the granularity stage (finished ones are skipped)
@@ -585,9 +591,14 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
     if stage == "delta_norms_granularity":  # spawned; result in diagnostics/delta_norms_granularity.json
         print("spawned:", delta_norms.spawn("granularity").object_id)
         return
-    if stage in ("math_bench_each", "math_bench_each_granularity"):  # spawned, one container per student
+    if stage == "delta_norms_lora":  # spawned; result in diagnostics/delta_norms_lora.json
+        print("spawned:", delta_norms.spawn("lora").object_id)
+        return
+    if stage in ("math_bench_each", "math_bench_each_granularity", "math_bench_each_lora"):
+        # spawned, one container per student; result in diagnostics/math_bench/<run_id>.json
         ids = [r.strip() for r in run_ids.split(",") if r.strip()]
-        run_stage = "granularity" if stage.endswith("granularity") else "sparsity"
+        run_stage = {"math_bench_each": "sparsity", "math_bench_each_granularity": "granularity",
+                     "math_bench_each_lora": "lora"}[stage]
         math_bench_run.spawn_map(ids, kwargs={"stage": run_stage})
         print(f"spawned {len(ids)} MATH checks")
         return
