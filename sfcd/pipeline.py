@@ -1,7 +1,7 @@
 """Idempotent pipeline stages. Each reads/writes artifacts under a Paths root, so the same code runs
 locally (./outputs/...) and on Modal (a Volume mount). Every stage skips work already on disk.
 
-    build_data -> teacher -> filter -> mmlu_base -> score -> train_eval (lr_tune, then main) -> aggregate
+    build_data -> teacher -> filter -> mmlu_base -> score -> train_eval (sparsity, granularity, random, lora)
 """
 from __future__ import annotations
 
@@ -288,82 +288,10 @@ def stage_train_eval(paths: Paths, run: RunCfg, force: bool = False) -> dict:
     return result
 
 
-def _forget(r: dict) -> float:
-    return r.get("mmlu_forgetting") or 0.0
-
-
-def pick_lr(rs: list[dict], max_mmlu_drop: float) -> tuple[dict, bool]:
-    """Best no-context val accuracy among runs whose MMLU drop is at most max_mmlu_drop; if none
-    qualifies, the run that forgets least. Returns (run, whether any run qualified)."""
-    ok = [r for r in rs if _forget(r) <= max_mmlu_drop]
-    if ok:
-        return max(ok, key=lambda r: (r["student_val"], -_forget(r))), True
-    return min(rs, key=_forget), False
-
-
-def _lr_report(rs: list[dict], max_mmlu_drop: float) -> list[dict]:
-    return [{"lr": r["config"]["lr"], "val": r["student_val"], "mmlu_drop": _forget(r),
-             "eligible": _forget(r) <= max_mmlu_drop} for r in sorted(rs, key=lambda r: r["config"]["lr"])]
-
-
-def stage_select_lr(paths: Paths, max_mmlu_drop: float = 0.02) -> dict:
-    """Per granularity, on the lr-tune pilot: see pick_lr."""
-    by_gran: dict[str, list[dict]] = {}
-    d = paths.results_dir("lr_tune")
-    for f in sorted(d.glob("*.json")) if d.exists() else []:
-        r = read_json(f)
-        by_gran.setdefault(r["config"]["granularity"], []).append(r)
-    best, report = {}, {}
-    for g, rs in by_gran.items():
-        pick, ok = pick_lr(rs, max_mmlu_drop)
-        if not ok:
-            log.warning("granularity %s: no lr keeps the MMLU drop <= %.3f; using least-forgetting lr", g, max_mmlu_drop)
-        best[g] = pick["config"]["lr"]
-        report[g] = _lr_report(rs, max_mmlu_drop)
-    write_json(paths.best_lr(), best)
-    write_json(paths.results_dir() / "lr_tune_report.json", {"max_mmlu_drop": max_mmlu_drop, "per_granularity": report})
-    return best
-
-
-def budget_key(cfg: dict) -> str:
-    return f"f{cfg['budget_frac']:g}" if cfg.get("budget_frac") is not None else f"b{cfg['budget_blocks']}"
-
-
-def method_key(cfg: dict) -> str:
-    """Everything that identifies a method except the lr and the context."""
-    return f"{cfg['task']}|{cfg['granularity']}|{cfg['selector']}|{budget_key(cfg) if cfg['granularity'] != 'full' else 'full'}"
-
-
-def stage_select_by_val(paths: Paths, stages=("sparsity", "granularity")) -> dict:
-    """Per method (task, granularity, selector, budget): the lr with the best mean no-context val accuracy
-    over that task's contexts. Only lrs run on every context of the method compete. MMLU is not used."""
-    groups: dict[str, dict[float, dict[int, dict]]] = {}
-    for stage in stages:
-        d = paths.results_dir(stage)
-        for f in sorted(d.glob("*.json")) if d.exists() else []:
-            r = read_json(f)
-            c = r["config"]
-            groups.setdefault(method_key(c), {}).setdefault(c["lr"], {})[c["context_id"]] = {**r, "_stage": stage}
-    best, report = {}, {}
-    for k, by_lr in sorted(groups.items()):
-        n_ctx = max(len(v) for v in by_lr.values())
-        full = {lr: v for lr, v in by_lr.items() if len(v) == n_ctx}
-        mean_val = {lr: sum(r["student_val"] for r in v.values()) / n_ctx for lr, v in full.items()}
-        lr_best = max(mean_val, key=lambda lr: (mean_val[lr], -lr))  # ties -> smaller lr
-        grid = sorted(by_lr)
-        best[k] = lr_best
-        report[k] = {"lr": lr_best, "n_contexts": n_ctx, "at_grid_edge": lr_best in (grid[0], grid[-1]),
-                     "mean_val": mean_val,
-                     "runs": {cid: {"stage": r["_stage"], "run_id": r["run_id"]} for cid, r in full[lr_best].items()}}
-    write_json(paths.results_dir() / "selected_lr.json", {"lr": best, "report": report})
-    return best
-
-
 def read_state(paths: Paths) -> dict:
-    """Small summary the launcher needs to expand the main sweep."""
+    """Small summary the launcher needs to expand stages."""
     kept = read_json(paths.kept())["kept"] if paths.kept().exists() else None
-    best_lr = read_json(paths.best_lr()) if paths.best_lr().exists() else None
-    return {"kept": kept, "best_lr": best_lr}
+    return {"kept": kept}
 
 
 # ----------------------------------------------------------------------------- re-evaluation
@@ -512,19 +440,3 @@ def stage_env_check(paths: Paths, base: BaseCfg, task_name: str, cid: int, write
         b.setdefault("trivial_test", task.trivial_baseline(splits["test"]))
         write_json(paths.ctx_dir(task_name, cid) / "baselines.json", b)
     return out
-
-
-def mmlu_batching_check(paths: Paths, base: BaseCfg, n_items: int = 40) -> dict:
-    """Batched vs one-at-a-time option-text scores on the real model, plus time for the full subset."""
-    from sfcd.evaluate import option_text_scores
-
-    model, tok = load_model(base.model)
-    items = load_mmlu_subset(base.eval.mmlu_n, base.eval.mmlu_seed)
-    a = option_text_scores(model, tok, items[:n_items], base.model)
-    b = option_text_scores(model, tok, items[:n_items], base.model, batch_seqs=1)
-    diff = max(abs(x - y) for ra, rb in zip(a, b) for x, y in zip(ra, rb))
-    same_pick = sum(max(range(4), key=ra.__getitem__) == max(range(4), key=rb.__getitem__) for ra, rb in zip(a, b))
-    t0 = time.time()
-    r = mmlu_eval(model, tok, items, base.eval, base.model)
-    return {"max_abs_diff": diff, "same_pick": f"{same_pick}/{n_items}", "full_mmlu_eval_s": time.time() - t0,
-            "mmlu": r["acc"], "mmlu_letter": r["acc_letter"]}

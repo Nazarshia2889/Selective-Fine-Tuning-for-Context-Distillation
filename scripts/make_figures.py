@@ -17,7 +17,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from sfcd.analysis.select_rule import picks, summarize  # noqa: E402
+from sfcd.analysis.select_rule import picks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "results" / "paper"
@@ -354,7 +354,7 @@ def fig_granularity(gran, lora=None):
 
 
 # ----------------------------------------------------------------------------- F7: every lr per context (appendix)
-def fig_boxplots(p1, mathrows):
+def fig_boxplots(p1):
     ps = picked_stats(p1)
     for t in TASKS:
         ctxs = sorted({r["context"] for r in p1 if r["task"] == t}, key=int)
@@ -398,9 +398,9 @@ def fig_loss(p1, curves):
         by_run[c["run_id"]].append((int(c["step"]), float(c["loss"])))
     sel = {(t, float(fk)): v for (t, fk), v in picks(p1, ("task", "fkey")).items()}
     fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.1), sharey=False)
-    grays = plt.cm.viridis([i / (len(SHARES) - 1) for i in range(len(SHARES))])
+    colors = plt.cm.viridis([i / (len(SHARES) - 1) for i in range(len(SHARES))])
     for ax, t in zip(axes, TASKS):
-        for s, c in zip(SHARES, grays):
+        for s, c in zip(SHARES, colors):
             if (t, s) not in sel:
                 continue
             ids = [r["run_id"] for r in sel[(t, s)]["runs"]]
@@ -600,7 +600,7 @@ def _wt(name, lines):
 
 
 if __name__ == "__main__":
-    p1, gran, mathrows, cost = load("phase1_runs.csv"), load("gran_runs.csv"), load("math_general.csv"), load("cost_runs.csv")
+    p1, gran, mathrows = load("phase1_runs.csv"), load("gran_runs.csv"), load("math_general.csv")
     curves = load("loss_curves.csv")
     lora = load("lora_runs.csv") if (DATA / "lora_runs.csv").exists() else None
     fig_lr_change_forgetting(p1, lora)
@@ -609,7 +609,7 @@ if __name__ == "__main__":
     bench = load("cost_bench.csv")
     fig_efficiency(bench, load("inference_tokens.csv"))
     fig_granularity(gran, lora)
-    fig_boxplots(p1, mathrows)
+    fig_boxplots(p1)
     fig_loss(p1, curves)
     if (DATA / "random_runs.csv").exists():
         fig_random(p1, load("random_runs.csv"))

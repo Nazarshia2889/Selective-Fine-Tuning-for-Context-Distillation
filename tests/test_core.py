@@ -6,13 +6,12 @@ import copy
 import pytest
 import torch
 
-from sfcd.config import DataCfg, ModelCfg, TrainCfg, expand_lr_tune, expand_main, load_base, load_sweep
+from sfcd.config import DataCfg, ModelCfg, TrainCfg, load_base, load_sweep
 from sfcd.model import eligible_linears
 from sfcd.selection.selectors import budget_params, random_scores, select
 from sfcd.sparse.params import apply_selection, export_delta, merge_into_base
 from sfcd.tasks.base_arith import BaseArithTask, to_base, worked_solution
 from sfcd.tasks.knowledge import KnowledgeTask
-from sfcd.tasks.label_mapping import LabelMappingTask, synthetic_pool
 
 
 @pytest.fixture(scope="module")
@@ -32,15 +31,6 @@ def _batch(seed=0):
 
 
 # ----------------------------------------------------------------------------- config / sweep
-
-
-def test_sweep_has_183_runs():
-    sw = load_sweep("configs/sweep.yaml")
-    base = load_base(sw.base_config)
-    assert len(expand_lr_tune(sw, base)) == 12
-    main = expand_main(sw, base)
-    assert len(main) == 171
-    assert len({r.run_id() for r in main}) == 171
 
 
 def test_overrides():
@@ -72,14 +62,6 @@ def test_knowledge_heldout_wordings():
     e = sp["test"][0]
     assert e.answer in ctx.text and task.is_correct(f"It is {e.answer}.", e)
     assert task.build(0, DataCfg())[0].text == ctx.text  # deterministic
-
-
-def test_label_mapping_offline():
-    task = LabelMappingTask(pool_loader=synthetic_pool)
-    ctx, sp = task.build(0, DataCfg())
-    assert ctx.text.count("Label:") == 16
-    e = sp["test"][0]
-    assert task.is_correct(f"{e.answer.capitalize()}.", e) and not task.is_correct("banana", e)
 
 
 # ----------------------------------------------------------------------------- selection
@@ -194,24 +176,6 @@ def test_train_loop_and_scoring(tiny):
     assert stats["train_steps"] == 4
 
 
-# ----------------------------------------------------------------------------- lr selection
-
-
-def test_select_lr_respects_forgetting(tmp_path):
-    from sfcd.paths import Paths, write_json
-    from sfcd.pipeline import stage_select_lr
-
-    paths = Paths(tmp_path)
-    fake = [("weight", 1e-5, 0.86, 0.00), ("weight", 3e-5, 0.99, 0.01), ("weight", 1e-4, 1.00, 0.17),
-            ("full", 1e-6, 0.50, 0.05), ("full", 3e-6, 0.70, 0.10)]
-    for i, (g, lr, val, drop) in enumerate(fake):
-        write_json(paths.result("lr_tune", f"r{i}"), {"config": {"granularity": g, "lr": lr},
-                                                      "student_val": val, "mmlu_forgetting": drop})
-    best = stage_select_lr(paths, max_mmlu_drop=0.02)
-    assert best["weight"] == 3e-5  # 1e-4 has higher val acc but forgets too much
-    assert best["full"] == 1e-6  # nothing qualifies -> least forgetting
-
-
 def test_micro_batches_match_full_batch_gradient(tiny):
     from sfcd.data import collate, micro_batches
 
@@ -305,22 +269,6 @@ def test_phase_stage_counts():
     assert len({r.run_id() for r in pilot} & {r.run_id() for r in sp}) == 4
 
 
-def test_select_by_val_uses_mean_val_only(tmp_path):
-    from sfcd.paths import Paths, write_json
-    from sfcd.pipeline import stage_select_by_val
-
-    paths = Paths(tmp_path)
-    vals = {1e-5: [0.5, 0.6, 0.7], 1e-4: [0.9, 0.9, 0.8]}  # 1e-4 better on average
-    for lr, vs in vals.items():
-        for cid, v in enumerate(vs):
-            cfg = {"task": "knowledge", "context_id": cid, "granularity": "weight", "selector": "topk",
-                   "budget_blocks": None, "budget_frac": 0.001, "lr": lr}
-            write_json(paths.result("sparsity", f"{lr}-{cid}"),
-                       {"run_id": f"{lr}-{cid}", "config": cfg, "student_val": v, "mmlu_forgetting": 0.5})
-    best = stage_select_by_val(paths)
-    assert best == {"knowledge|weight|topk|f0.001": 1e-4}
-
-
 def test_budget_frac(tiny):
     lin = eligible_linears(tiny)
     total = sum(li.numel for li in lin)
@@ -369,17 +317,6 @@ def test_filter_keeps_other_tasks(tmp_path):
     kept = stage_filter(paths, base, ["arbitrary_labels"])
     assert kept["arbitrary_labels"] == [1, 2, 3] and kept["knowledge"] == [0, 1, 2]
     assert read_json(paths.kept())["kept"]["knowledge"] == [0, 1, 2]
-
-
-def test_range_check_runs_are_phase1_runs():
-    from sfcd.config import expand_range_check, expand_sparsity
-
-    sw = load_sweep("configs/sweep.yaml")
-    base = load_base(sw.base_config)
-    rc = expand_range_check(sw, base)
-    assert len(rc) == 20
-    current = [r for r in rc if r.task in sw.tasks]  # method_math (v1) has since been replaced
-    assert current and {r.run_id() for r in current} <= {r.run_id() for r in expand_sparsity(sw, base)}
 
 
 def test_presence_penalty_only_hits_generated_tokens():

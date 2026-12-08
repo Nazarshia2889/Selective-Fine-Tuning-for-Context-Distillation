@@ -105,26 +105,17 @@ class RunCfg(BaseModel):
         return f"{self.task}-c{self.context_id}-{core}-lr{self.lr:g}"
 
 
-class LrTuneCfg(BaseModel):
-    pilot_task: str = "knowledge"
-    pilot_context: int = 0
-    selector: Selector = "topk"
-    budget_blocks: int = 2
-    max_mmlu_drop: float = 0.02  # lr must keep the MMLU drop within this
-    grid: dict[str, list[float]]
-
-
 class SparsityBand(BaseModel):
     """Budgets that share one lr grid: fractions of eligible weights and/or block-sized budgets."""
     fractions: list[float] = []  # e.g. 0.0001 = 0.01% of eligible weights
-    blocks: list[int] = []  # budgets_blocks-style budgets (1 block ~ 4.2%)
+    blocks: list[int] = []  # block-sized budgets (1 block ~ 4.2%)
     lrs: list[float]
 
 
 class SparsityCfg(BaseModel):
     """Phase 1: individual weights (top-gradient) over bands of budgets, each band with its own lr grid
     (smaller budgets get larger lrs; neighbouring grids overlap). The lr is chosen per (task, budget) by
-    mean val accuracy over the task's contexts; MMLU forgetting is reported, not used for selection."""
+    the one-SE rule with a teacher cap on validation accuracy (sfcd/analysis/select_rule.py)."""
     bands: list[SparsityBand]
 
     def lrs_for_fraction(self, f: float) -> list[float]:
@@ -146,12 +137,6 @@ class LoraCfg(BaseModel):
     blocks: list[int] = []
 
 
-class SubsetItem(BaseModel):
-    task: str
-    context_id: int = 0
-    fractions: list[float]
-
-
 class PilotCfg(BaseModel):
     """Cheap check before phase 1: one context per task, a few fractions, a wide lr grid."""
     context_id: int = 0
@@ -162,15 +147,8 @@ class PilotCfg(BaseModel):
 class SweepCfg(BaseModel):
     base_config: str = "configs/base.yaml"
     tasks: list[str]
-    granularities: list[Literal["weight", "row", "block"]]
-    budgets_blocks: list[int]
-    selectors: list[Literal["topk", "random"]]
-    include_full: bool = True
-    default_lr: dict[str, float]
-    lr_tune: LrTuneCfg
     sparsity: Optional[SparsityCfg] = None
     pilot: Optional["PilotCfg"] = None
-    range_check: list[SubsetItem] = []  # phase-1 runs (band lrs) for a few task/fraction pairs
     granularity: Optional["GranularityCfg"] = None
     lora: Optional[LoraCfg] = None  # LoRA baseline: budgets (-> rank), lrs from the sparsity bands
 
@@ -221,43 +199,6 @@ def load_sweep(path: str | Path) -> SweepCfg:
 # ----------------------------------------------------------------------------- expansion
 
 
-def expand_lr_tune(sweep: SweepCfg, base: BaseCfg) -> list[RunCfg]:
-    lt = sweep.lr_tune
-    runs = []
-    for gran, lrs in lt.grid.items():
-        for lr in lrs:
-            full = gran == "full"
-            runs.append(RunCfg(
-                base=base, stage="lr_tune", task=lt.pilot_task, context_id=lt.pilot_context,
-                granularity=gran, budget_blocks=None if full else lt.budget_blocks,
-                selector="none" if full else lt.selector, lr=lr,
-            ))
-    return runs
-
-
-def expand_main(
-    sweep: SweepCfg,
-    base: BaseCfg,
-    kept: dict[str, list[int]] | None = None,
-    best_lr: dict[str, float] | None = None,
-) -> list[RunCfg]:
-    """kept: task -> retained context ids (defaults to range(n_keep)). best_lr: granularity -> lr."""
-    lrs = {**sweep.default_lr, **(best_lr or {})}
-    runs = []
-    for task in sweep.tasks:
-        ctx_ids = (kept or {}).get(task, list(range(base.data.n_keep)))
-        for cid in ctx_ids:
-            for gran in sweep.granularities:
-                for b in sweep.budgets_blocks:
-                    for sel in sweep.selectors:
-                        runs.append(RunCfg(base=base, stage="main", task=task, context_id=cid,
-                                           granularity=gran, budget_blocks=b, selector=sel, lr=lrs[gran]))
-            if sweep.include_full:
-                runs.append(RunCfg(base=base, stage="main", task=task, context_id=cid,
-                                   granularity="full", budget_blocks=None, selector="none", lr=lrs["full"]))
-    return runs
-
-
 def _contexts(sweep: SweepCfg, base: BaseCfg, kept: dict | None) -> list[tuple[str, int]]:
     return [(t, c) for t in sweep.tasks for c in (kept or {}).get(t, list(range(base.data.n_keep)))]
 
@@ -281,12 +222,6 @@ def expand_pilot(sweep: SweepCfg, base: BaseCfg) -> list[RunCfg]:
     pc = sweep.pilot
     return [_weight_run(base, t, pc.context_id, lr, frac=f) for t in sweep.tasks for f in pc.fractions
             for lr in pc.lrs]
-
-
-def expand_range_check(sweep: SweepCfg, base: BaseCfg) -> list[RunCfg]:
-    """Exact phase-1 runs (band lrs) for selected task/context/fraction pairs, so they're reused later."""
-    return [_weight_run(base, it.task, it.context_id, lr, frac=f) for it in sweep.range_check
-            for f in it.fractions for lr in sweep.sparsity.lrs_for_fraction(f)]
 
 
 def expand_granularity(sweep: SweepCfg, base: BaseCfg, kept: dict | None = None) -> list[RunCfg]:
@@ -318,17 +253,11 @@ def expand_lora(sweep: SweepCfg, base: BaseCfg, kept: dict | None = None) -> lis
 
 
 def expand_stage(stage: str, sweep: SweepCfg, base: BaseCfg, state: dict) -> list[RunCfg]:
-    """state: {"kept": task -> context ids, "best_lr": granularity -> lr} (either may be None)."""
-    if stage == "lr_tune":
-        return expand_lr_tune(sweep, base)
-    if stage == "main":
-        return expand_main(sweep, base, state.get("kept"), state.get("best_lr"))
+    """state: {"kept": task -> context ids} (may be None)."""
     if stage == "pilot":  # pilot runs live in results/sparsity/ and are reused by the full phase 1
         return expand_pilot(sweep, base)
     if stage == "sparsity":
         return expand_sparsity(sweep, base, state.get("kept"))
-    if stage == "range_check":
-        return expand_range_check(sweep, base)
     if stage == "granularity":
         return expand_granularity(sweep, base, state.get("kept"))
     if stage == "lora":

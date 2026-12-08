@@ -1,12 +1,13 @@
 """Modal launcher. Every stage is a thin wrapper around sfcd.pipeline; artifacts live on a Volume.
 
-    modal run modal_app.py --stage prep          # data -> teacher -> filter -> mmlu -> score
-    modal run modal_app.py --stage lr_tune       # 12 runs on the pilot context
-    modal run modal_app.py --stage select_lr
-    modal run modal_app.py --stage main          # 171 runs (162 selective + 9 full), fanned out
-    modal run modal_app.py --stage aggregate     # writes ./results/*.csv locally
-    modal run --detach modal_app.py --stage lora --spawn   # LoRA baseline, 56 runs (results/lora/)
-    modal run modal_app.py --stage main --dry-run --limit 3
+    modal run modal_app.py --stage prep                         # data -> teacher -> filter -> mmlu -> score
+    modal run modal_app.py --stage pilot --tasks knowledge      # 12 pilot runs
+    modal run --detach modal_app.py --stage sparsity --spawn    # phase 1: 168 runs
+    modal run --detach modal_app.py --stage granularity --spawn # phase 2: rows, blocks, full FT
+    modal run --detach modal_app.py --stage random --spawn      # random selection baseline
+    modal run --detach modal_app.py --stage lora --spawn        # LoRA baseline, 56 runs
+    modal run modal_app.py --stage progress                     # finished runs per stage
+    modal run modal_app.py --stage sparsity --dry-run --limit 3
 
 Requires a Modal secret named "wandb" containing WANDB_API_KEY (or pass --overrides wandb.mode=disabled).
 """
@@ -149,15 +150,6 @@ def train_eval(run: dict, git_sha: str | None = None, force: bool = False) -> di
     return {k: res.get(k) for k in ("name", "recovery_test", "student_test", "peak_mem_gb", "train_time_s")}
 
 
-@app.function(volumes={ROOT: vol}, timeout=600)
-def select_lr(max_mmlu_drop: float) -> dict:
-    from sfcd import pipeline
-
-    out = pipeline.stage_select_lr(_setup(), max_mmlu_drop)
-    vol.commit()
-    return out
-
-
 @app.function(**{**gpu_kwargs, "timeout": 6 * 3600})
 def reeval(task: str, cid: int, stage: str = "main") -> dict:
     from sfcd import pipeline
@@ -171,7 +163,7 @@ def reeval(task: str, cid: int, stage: str = "main") -> dict:
 def progress() -> str:
     paths = _setup()
     lines = []
-    for stage in ("lr_tune", "main", "sparsity", "granularity", "random", "lora"):
+    for stage in ("sparsity", "granularity", "random", "lora"):
         d = paths.results_dir(stage)
         lines.append(f"{stage}: {len(list(d.glob('*.json'))) if d.exists() else 0} finished")
     return "\n".join(lines)
@@ -182,15 +174,6 @@ def read_state() -> dict:
     from sfcd import pipeline
 
     return pipeline.read_state(_setup())
-
-
-@app.function(volumes={ROOT: vol}, timeout=1800, memory=4096)
-def aggregate(stage: str = "main") -> dict:
-    from sfcd.analysis.aggregate import write_tables
-
-    out = write_tables(_setup(), stage)
-    vol.commit()
-    return out
 
 
 @app.function(volumes={ROOT: vol}, timeout=3 * 3600, memory=65536)
@@ -206,18 +189,6 @@ def overlap(contexts: list[tuple[str, int]]) -> str:
 
 
 @app.function(**gpu_kwargs)
-def diagnose_forgetting(base: dict, task: str, cid: int) -> dict:
-    from sfcd.analysis.forgetting import diagnose
-    from sfcd.paths import write_json
-
-    paths = _setup()
-    out = diagnose(paths, _base(base), task, cid)
-    write_json(paths.root / "diagnostics" / f"forgetting_{task}_c{cid}.json", out)
-    vol.commit()
-    return out
-
-
-@app.function(**gpu_kwargs)
 def env_check(base: dict, task: str, cid: int, write: bool = False) -> dict:
     from sfcd import pipeline
     from sfcd.paths import write_json
@@ -229,44 +200,11 @@ def env_check(base: dict, task: str, cid: int, write: bool = False) -> dict:
     return out
 
 
-@app.function(**gpu_kwargs)
-def mmlu_batch_check(base: dict) -> dict:
-    from sfcd import pipeline
-    from sfcd.paths import write_json
-
-    paths = _setup()
-    out = pipeline.mmlu_batching_check(paths, _base(base))
-    write_json(paths.root / "diagnostics" / "mmlu_batch_check.json", out)
-    vol.commit()
-    return out
-
-
-@app.function(volumes={ROOT: vol}, timeout=1800, memory=4096)
-def select_by_val() -> dict:
-    from sfcd import pipeline
-
-    out = pipeline.stage_select_by_val(_setup())
-    vol.commit()
-    return out
-
-
 @app.function(**{**gpu_kwargs, "timeout": 6 * 3600})
 def rescore_mmlu(task: str, cid: int) -> dict:
     from sfcd import pipeline
 
     out = pipeline.stage_rescore_mmlu(_setup(), task, cid)
-    vol.commit()
-    return out
-
-
-@app.function(**gpu_kwargs)
-def math_check(base: dict, cids: list[int]) -> dict:
-    from sfcd.analysis.math_check import check
-    from sfcd.paths import write_json
-
-    paths = _setup()
-    out = check(paths, _base(base), cids)
-    write_json(paths.root / "diagnostics" / "math_check.json", out)
     vol.commit()
     return out
 
@@ -497,8 +435,7 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
     bd = base.model_dump()
     cands = [(t, c) for t in sw.tasks for c in range(base.data.n_candidates)]
 
-    if stage in ("lr_tune", "main", "pilot", "sparsity", "range_check", "granularity", "random", "full_grid",
-                 "lora"):
+    if stage in ("pilot", "sparsity", "granularity", "random", "full_grid", "lora"):
         if stage == "random":  # random selection at top-gradient's picked lrs; see _random_runs
             runs = _random_runs(base)
         else:  # full_grid: only the full fine-tuning runs of the granularity stage (finished ones are skipped)
@@ -566,12 +503,6 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
         _report(list(rescore_mmlu.starmap(jobs, return_exceptions=True)))
     if stage == "progress":
         print(progress.remote())
-    if stage == "env_check":  # spawned; results in diagnostics/ on the volume
-        kept = read_state.remote()["kept"] or {}
-        jobs = [(t, c) for t, cs in kept.items() for c in cs]
-        env_check.spawn_map([bd] * len(jobs), [j[0] for j in jobs], [j[1] for j in jobs])
-        print("spawned env checks:", jobs, "and mmlu batching check", mmlu_batch_check.spawn(bd).object_id)
-        return
     if stage == "rebaseline":  # recompute baselines in the current environment for the given tasks
         kept = read_state.remote()["kept"] or {}
         jobs = [(t, c) for t in sw.tasks for c in kept.get(t, [])]
@@ -606,26 +537,6 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
         ids = [r.strip() for r in run_ids.split(",") if r.strip()]
         print("spawned:", math_bench_students.spawn(ids).object_id)
         return
-    if stage == "math_check":  # spawned; result in diagnostics/math_check.json
-        print("spawned math check:", math_check.spawn(bd, [0, 1, 2]).object_id)
-        return
-    if stage == "select_by_val":
-        print("chosen lrs:", select_by_val.remote())
-    if stage == "select_lr":
-        print("best lr:", select_lr.remote(sw.lr_tune.max_mmlu_drop))
-    if stage == "aggregate":
-        out = Path("results")
-        out.mkdir(exist_ok=True)
-        for name, text in aggregate.remote().items():
-            (out / name).write_text(text)
-        print("wrote", [str(out / n) for n in ("runs.csv", "summary.csv")])
-    if stage == "diagnose":
-        import json
-
-        out = diagnose_forgetting.remote(bd, sw.tasks[0], 0)
-        Path("results").mkdir(exist_ok=True)
-        Path(f"results/forgetting_{sw.tasks[0]}.json").write_text(json.dumps(out, indent=2))
-        print(json.dumps(out, indent=2))
     if stage == "mmlu_check":
         import json
 
