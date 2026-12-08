@@ -100,7 +100,7 @@ def mmlu_base(base: dict) -> dict | None:
 
 @app.function(**{**gpu_kwargs, "timeout": 6 * 3600, "retries": 0})
 def prep_remote(base: dict, tasks: list[str]) -> dict:
-    """Whole prep for the given tasks in one container (data -> teacher -> filter -> score), so it
+    """Whole prep for the given tasks in one container (data -> teacher -> filter -> mmlu -> score), so it
     doesn't depend on the local client staying connected. Kept contexts of other tasks are untouched."""
     import json
 
@@ -117,6 +117,7 @@ def prep_remote(base: dict, tasks: list[str]) -> dict:
             pipeline.stage_teacher(paths, b, t, c, mt)
             vol.commit()
     kept = pipeline.stage_filter(paths, b, tasks)
+    pipeline.stage_mmlu_base(paths, b, mt)
     for t in tasks:
         for c in kept[t]:
             pipeline.stage_score(paths, b, t, c, mt)
@@ -365,7 +366,7 @@ def cost_bench(task: str, specs: list[dict], repeats: int = 3) -> dict:
     return {"task": task, "fast_path": out["env"]["fast_path"]}
 
 
-def _cost_bench_specs(base) -> dict[str, list[dict]]:
+def _cost_bench_specs(base, tasks: list[str] | None = None) -> dict[str, list[dict]]:
     """Per task: each phase-1 share at its picked lr (one-SE rule on results/paper/phase1_runs.csv),
     plus full fine-tuning of all parameters and of the eligible linears only."""
     import csv
@@ -375,11 +376,15 @@ def _cost_bench_specs(base) -> dict[str, list[dict]]:
 
     names = {"Knowledge": "knowledge", "Arbitrary labels": "arbitrary_labels", "Math (digit sum mod 9)": "math_methods"}
     ctx = {"knowledge": 0, "arbitrary_labels": 0, "math_methods": 2}
+    allowed = set(tasks) if tasks else set(ctx)
     fracs = [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.02]
-    rows = list(csv.DictReader(open("results/paper/phase1_runs.csv")))
-    specs: dict[str, list[dict]] = {t: [] for t in ctx}
+    with open("results/paper/phase1_runs.csv") as fh:
+        rows = list(csv.DictReader(fh))
+    specs: dict[str, list[dict]] = {t: [] for t in ctx if t in allowed}
     for (task, fkey), s in sorted(picks(rows, ("task", "fkey")).items(), key=lambda kv: float(kv[0][1])):
         t, f = names[task], float(fkey) / 100
+        if t not in specs:
+            continue
         if abs(f - 1 / 24) < 1e-4:
             budget = {"budget_blocks": 1}
         else:
@@ -389,13 +394,14 @@ def _cost_bench_specs(base) -> dict[str, list[dict]]:
     for scope in ("all", "eligible"):
         b = base.model_copy(deep=True)
         b.model.full_scope = scope
-        for t in ctx:
-            run = RunCfg(base=b, stage="granularity", task=t, context_id=ctx[t], granularity="full", lr=3e-6)
+        for t in specs:
+            run = RunCfg(base=b, stage="granularity", task=t, context_id=ctx[t], granularity="full", selector="none",
+                         lr=3e-6)
             specs[t].append({"label": f"full ({scope})", "run": run.model_dump()})
     return specs
 
 
-def _random_runs(base) -> list:
+def _random_runs(base, tasks: list[str] | None = None) -> list:
     """Random selection, cheap version: every phase-1 share and context, individual weights chosen uniformly
     at random, trained at the lr top-gradient picked for that (task, share) (one-SE rule on
     results/paper/phase1_runs.csv). Results go to results/random/, apart from phase 1."""
@@ -405,7 +411,9 @@ def _random_runs(base) -> list:
     from sfcd.config import RunCfg
 
     names = {"Knowledge": "knowledge", "Arbitrary labels": "arbitrary_labels", "Math (digit sum mod 9)": "math_methods"}
-    rows = list(csv.DictReader(open("results/paper/phase1_runs.csv")))
+    allowed = set(tasks) if tasks else set(names.values())
+    with open("results/paper/phase1_runs.csv") as fh:
+        rows = list(csv.DictReader(fh))
     budgets = {"0.0001": {"budget_frac": 1e-6}, "0.001": {"budget_frac": 1e-5}, "0.01": {"budget_frac": 1e-4},
                "0.1": {"budget_frac": 1e-3}, "1.0": {"budget_frac": 1e-2}, "4.1667": {"budget_blocks": 1}}
     contexts = {}
@@ -413,7 +421,7 @@ def _random_runs(base) -> list:
         contexts.setdefault(r["task"], set()).add(int(r["context"]))
     runs = []
     for (task, fkey), s in sorted(picks(rows, ("task", "fkey")).items()):
-        if fkey not in budgets:  # 2%: pilot share on one context only, not part of the ladder
+        if fkey not in budgets or names[task] not in allowed:  # 2%: pilot share on one context only, not part of ladder
             continue
         for c in sorted(contexts[task]):
             runs.append(RunCfg(base=base, stage="random", task=names[task], context_id=c, granularity="weight",
@@ -421,23 +429,39 @@ def _random_runs(base) -> list:
     return runs
 
 
+VALID_STAGES = {
+    "pilot", "sparsity", "granularity", "random", "full_grid", "lora",
+    "cost_bench", "prep_spawn", "prep", "data", "teacher", "filter", "mmlu", "score",
+    "reeval", "rescore_mmlu", "progress", "rebaseline",
+    "math_bench", "decoding_check",
+    "delta_norms", "delta_norms_granularity", "delta_norms_lora",
+    "math_bench_each", "math_bench_each_granularity", "math_bench_each_lora", "math_bench_students",
+    "mmlu_check", "probe", "probe_math_methods", "probe_method", "overlap",
+}
+
+
 @app.local_entrypoint()
 def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str = "",
          dry_run: bool = False, limit: int = 0, force: bool = False, tasks: str = "", spawn: bool = False,
-         run_ids: str = MMLU_CHECK_RUNS):
-    # Only sfcd.config is imported locally (needs pydantic + pyyaml, not torch).
+         run_ids: str = ""):
+    if stage not in VALID_STAGES:
+        raise ValueError(f"unknown stage {stage!r}; choose from {sorted(VALID_STAGES)}")
+    # Only sfcd.config and sfcd.tasks are imported locally (needs pydantic + pyyaml, not torch).
     from sfcd.config import expand_stage, load_base, load_sweep
+    from sfcd.tasks import get_task
 
     sw = load_sweep(sweep)
     if tasks:  # e.g. --tasks knowledge,base_arith restricts every stage to these tasks
         sw.tasks = [t.strip() for t in tasks.split(",") if t.strip()]
     base = load_base(sw.base_config, [o for o in overrides.split(",") if o])
     bd = base.model_dump()
-    cands = [(t, c) for t in sw.tasks for c in range(base.data.n_candidates)]
+    cands = [(t, c) for t in sw.tasks
+             for c in (get_task(t).candidate_ids if get_task(t).candidate_ids is not None
+                       else range(base.data.n_candidates))]
 
     if stage in ("pilot", "sparsity", "granularity", "random", "full_grid", "lora"):
         if stage == "random":  # random selection at top-gradient's picked lrs; see _random_runs
-            runs = _random_runs(base)
+            runs = _random_runs(base, sw.tasks)
         else:  # full_grid: only the full fine-tuning runs of the granularity stage (finished ones are skipped)
             state = {} if dry_run else read_state.remote()
             runs = expand_stage("granularity" if stage == "full_grid" else stage, sw, base, state)
@@ -454,14 +478,15 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
         payload = [r.model_dump() for r in runs]
         if spawn:  # submit everything and return; pair with `modal run --detach` so a sleeping laptop doesn't matter
             train_eval.spawn_map(payload, kwargs={"git_sha": sha, "force": force})
-            print(f"submitted {len(runs)} runs; results land on the volume (results/{stage}/) and in W&B.")
+            out_stage = runs[0].stage if runs else stage
+            print(f"submitted {len(runs)} runs; results land on the volume (results/{out_stage}/) and in W&B.")
             print("check progress with: modal run modal_app.py --stage progress")
             return
         _report(list(train_eval.map(payload, kwargs={"git_sha": sha, "force": force}, return_exceptions=True)))
         return
 
     if stage == "cost_bench":  # spawned, one container per task; results in diagnostics/cost_bench_<task>.json
-        for t, sp in _cost_bench_specs(base).items():
+        for t, sp in _cost_bench_specs(base, sw.tasks).items():
             print(t, [x["label"] + " lr=" + str(x["run"]["lr"]) for x in sp])
             if not dry_run:
                 print("  spawned:", cost_bench.spawn(t, sp, 3).object_id)
@@ -528,6 +553,8 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
     if stage in ("math_bench_each", "math_bench_each_granularity", "math_bench_each_lora"):
         # spawned, one container per student; result in diagnostics/math_bench/<run_id>.json
         ids = [r.strip() for r in run_ids.split(",") if r.strip()]
+        if not ids:
+            raise ValueError(f"--stage {stage} requires --run-ids <id1,id2,...>")
         run_stage = {"math_bench_each": "sparsity", "math_bench_each_granularity": "granularity",
                      "math_bench_each_lora": "lora"}[stage]
         math_bench_run.spawn_map(ids, kwargs={"stage": run_stage})
@@ -535,12 +562,14 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
         return
     if stage == "math_bench_students":  # spawned; --run-ids = students; result in diagnostics/
         ids = [r.strip() for r in run_ids.split(",") if r.strip()]
+        if not ids:
+            raise ValueError("--stage math_bench_students requires --run-ids <id1,id2,...>")
         print("spawned:", math_bench_students.spawn(ids).object_id)
         return
     if stage == "mmlu_check":
         import json
 
-        ids = [r.strip() for r in run_ids.split(",") if r.strip()]
+        ids = [r.strip() for r in (run_ids or MMLU_CHECK_RUNS).split(",") if r.strip()]
         if spawn:  # result lands on the volume at diagnostics/mmlu_check.json
             print("spawned", mmlu_check.spawn(ids).object_id)
             return

@@ -36,7 +36,7 @@ def main():
     paths = Paths(args.root)
     pipeline.stage_build_data(paths, base, args.tasks)
     for t in args.tasks:
-        for c in range(base.data.n_candidates):
+        for c in pipeline.candidate_ids(t, base):
             pipeline.stage_teacher(paths, base, t, c)
     kept = pipeline.stage_filter(paths, base, args.tasks)
     pipeline.stage_mmlu_base(paths, base)

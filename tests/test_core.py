@@ -248,7 +248,8 @@ def test_old_run_id_unchanged():
     import json
     from sfcd.config import RunCfg
 
-    r = json.load(open("tests/fixtures/old_run.json"))
+    with open("tests/fixtures/old_run.json") as fh:
+        r = json.load(fh)
     assert RunCfg.model_validate(r["config"]).run_id() == r["run_id"]
 
 
@@ -293,6 +294,25 @@ def test_arbitrary_labels_offline():
         assert abs(t.trivial_baseline(sp["test"]) - 1 / n_cls) < 0.02
         assert t.is_correct(sp["test"][0].answer + ".", sp["test"][0])
     assert t.build(0, cfg)[0].text == t.build(0, cfg)[0].text  # deterministic
+
+
+def test_math_methods_offline():
+    from sfcd.tasks.base import Example
+    from sfcd.tasks.math_methods import MathMethodsTask
+
+    t = MathMethodsTask()
+    assert t.candidate_ids == [2] and t.n_keep == 1
+    ctx, sp = t.build(2, DataCfg())
+    assert ctx.meta["family"] == "digit_mod9"
+    assert [len(sp[s]) for s in ("train", "val", "test")] == [500, 300, 500]
+    assert not ({e.query for e in sp["train"]} & {e.query for e in sp["val"] + sp["test"]})
+    assert t.build(2, DataCfg())[0].text == ctx.text  # deterministic
+    e = sp["test"][0]
+    assert t.is_correct(f"Digit sum...\nAnswer: {e.answer}", e)
+    assert t.is_correct(f"Therefore \\boxed{{{e.answer}}}", e)
+    assert not t.is_correct(f"Answer: {(int(e.answer) + 1) % 9}", e)
+    frac_ex = Example("q", "3/4")
+    assert t.is_correct(r"Answer: \frac{6}{8}", frac_ex) and not t.is_correct("Answer: 3/0", frac_ex)
 
 
 def test_recovery_uses_trivial_floor():

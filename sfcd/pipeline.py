@@ -231,60 +231,63 @@ def stage_train_eval(paths: Paths, run: RunCfg, force: bool = False) -> dict:
                         name=run.name(), group=f"{run.stage}/{run.task}", id=f"{run.stage}-{rid}",
                         resume="allow", config={**run.model_dump(), "run_id": rid}, reinit=True)
 
-    examples = _sft_examples(paths, base, run.task, run.context_id, tok)
-    stats = train_sft(model, trainable, examples, tok.pad_token_id, base.train, run.lr, base.model,
-                      log=(lambda d: wb.log(d)) if wb else None)
+    try:
+        examples = _sft_examples(paths, base, run.task, run.context_id, tok)
+        stats = train_sft(model, trainable, examples, tok.pad_token_id, base.train, run.lr, base.model,
+                          log=(lambda d: wb.log(d)) if wb else None)
 
-    # --- storage
-    delta = export_delta(model, run.granularity, trainable)
-    nbytes = delta_nbytes(delta)
-    if base.save_delta:
-        from safetensors.torch import save_file
+        # --- storage
+        delta = export_delta(model, run.granularity, trainable)
+        nbytes = delta_nbytes(delta)
+        if base.save_delta:
+            from safetensors.torch import save_file
 
-        p = paths.delta(run.stage, rid)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        save_file(delta, str(p))
-    del delta, trainable
-    _free()
+            p = paths.delta(run.stage, rid)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            save_file(delta, str(p))
+        del delta, trainable
+        _free()
 
-    # --- eval
-    merge_into_base(model)
-    test_acc, test_preds = eval_task(model, tok, task, splits["test"], None, base.eval, base.model)
-    val_acc, _ = eval_task(model, tok, task, splits["val"], None, base.eval, base.model)
-    mm = {"acc": None, "acc_letter": None}
-    if base.eval.mmlu_n > 0:
-        mm = mmlu_eval(model, tok, load_mmlu_subset(base.eval.mmlu_n, base.eval.mmlu_seed), base.eval, base.model)
-    mb = read_json(paths.mmlu_base()) if paths.mmlu_base().exists() else {}
-    drop = lambda b, a: (b - a) if a is not None and b is not None else None
+        # --- eval
+        merge_into_base(model)
+        test_acc, test_preds = eval_task(model, tok, task, splits["test"], None, base.eval, base.model)
+        val_acc, _ = eval_task(model, tok, task, splits["val"], None, base.eval, base.model)
+        mm = {"acc": None, "acc_letter": None}
+        if base.eval.mmlu_n > 0:
+            mm = mmlu_eval(model, tok, load_mmlu_subset(base.eval.mmlu_n, base.eval.mmlu_seed), base.eval, base.model)
+        mb = read_json(paths.mmlu_base()) if paths.mmlu_base().exists() else {}
+        drop = lambda b, a: (b - a) if a is not None and b is not None else None
 
-    result = {
-        "run_id": rid, "name": run.name(), "config": run.model_dump(), "git_sha": _git_sha(),
-        "mask_checksum": mask.checksum() if mask else None,
-        "mask_blocks": mask.blocks if mask and mask.granularity == "block" else None,
-        "n_total_params": n_total, "n_eligible_params": n_eligible, "n_trainable_params": n_trainable,
-        "frac_eligible_trained": n_trainable / n_eligible, "frac_eligible_changed": frac_changed,
-        **lora_meta,
-        **{f"sel_{k}": v for k, v in sel_meta.items()},
-        **stats,
-        "delta_bytes": nbytes,
-        "n_train_examples": len(examples), "n_train_answer_tokens": sum(answer_tokens(e) for e in examples),
-        "student_test": test_acc, "student_val": val_acc,
-        "zero_shot_test": baselines["zero_shot_test"], "icl_test": baselines["icl_test"],
-        "recovery_test": recovery(test_acc, baselines["zero_shot_test"], baselines["icl_test"],
-                                  baselines.get("trivial_test", 0.0)),
-        "trivial_test": baselines.get("trivial_test", 0.0),
-        "mmlu": mm["acc"], "mmlu_base": mb.get("mmlu"),
-        "mmlu_forgetting": drop(mb.get("mmlu"), mm["acc"]),
-        "mmlu_letter": mm["acc_letter"], "mmlu_base_letter": mb.get("mmlu_letter"), "mmlu_version": MMLU_VERSION,
-        "sample_preds": [{"query": e.query, "gold": e.answer, "pred": p}
-                         for e, p in list(zip(splits["test"], test_preds))[:10]],
-    }
-    write_json(out_path, result)
-    if wb:
-        wb.summary.update({k: v for k, v in result.items() if isinstance(v, (int, float)) and v is not None})
-        wb.finish()
-    del model
-    _free()
+        result = {
+            "run_id": rid, "name": run.name(), "config": run.model_dump(), "git_sha": _git_sha(),
+            "mask_checksum": mask.checksum() if mask else None,
+            "mask_blocks": mask.blocks if mask and mask.granularity == "block" else None,
+            "n_total_params": n_total, "n_eligible_params": n_eligible, "n_trainable_params": n_trainable,
+            "frac_eligible_trained": n_trainable / n_eligible, "frac_eligible_changed": frac_changed,
+            **lora_meta,
+            **{f"sel_{k}": v for k, v in sel_meta.items()},
+            **stats,
+            "delta_bytes": nbytes,
+            "n_train_examples": len(examples), "n_train_answer_tokens": sum(answer_tokens(e) for e in examples),
+            "student_test": test_acc, "student_val": val_acc,
+            "zero_shot_test": baselines["zero_shot_test"], "icl_test": baselines["icl_test"],
+            "recovery_test": recovery(test_acc, baselines["zero_shot_test"], baselines["icl_test"],
+                                      baselines.get("trivial_test", 0.0)),
+            "trivial_test": baselines.get("trivial_test", 0.0),
+            "mmlu": mm["acc"], "mmlu_base": mb.get("mmlu"),
+            "mmlu_forgetting": drop(mb.get("mmlu"), mm["acc"]),
+            "mmlu_letter": mm["acc_letter"], "mmlu_base_letter": mb.get("mmlu_letter"), "mmlu_version": MMLU_VERSION,
+            "sample_preds": [{"query": e.query, "gold": e.answer, "pred": p}
+                             for e, p in list(zip(splits["test"], test_preds))[:10]],
+        }
+        write_json(out_path, result)
+        if wb:
+            wb.summary.update({k: v for k, v in result.items() if isinstance(v, (int, float)) and v is not None})
+    finally:
+        if wb:
+            wb.finish()
+        del model
+        _free()
     return result
 
 
@@ -369,7 +372,7 @@ def stage_reeval_context(paths: Paths, task_name: str, cid: int, stage: str = "m
         r.update({
             "student_test": test_acc, "student_val": val_acc,
             "zero_shot_test": b["zero_shot_test"], "icl_test": b["icl_test"],
-            "recovery_test": recovery(test_acc, b["zero_shot_test"], b["icl_test"]),
+            "recovery_test": recovery(test_acc, b["zero_shot_test"], b["icl_test"], b.get("trivial_test", 0.0)),
             "sample_preds": [{"query": e.query, "gold": e.answer, "pred": p}
                              for e, p in list(zip(splits["test"], test_preds))[:10]],
             "eval_version": EVAL_VERSION,

@@ -42,12 +42,17 @@ KEPT = {"knowledge": [0, 1, 2], "arbitrary_labels": [0, 2, 3], "math_methods": [
 MATH_N_VAL = 300  # sfcd/tasks/math_methods.py: n_val
 
 
+def _read_json(path: Path | str):
+    with open(path) as fh:
+        return json.load(fh)
+
+
 def kept() -> dict[str, list[int]]:
     """task -> kept context ids, from the downloaded data/kept.json (the paper's KEPT if not downloaded)."""
     p = REMOTE / "data" / "kept.json"
     if not p.exists():
         return KEPT
-    k = json.load(open(p))["kept"]
+    k = _read_json(p)["kept"]
     return {t: k[t] for t in TASKS if t in k}
 
 
@@ -67,7 +72,7 @@ def fetch(lora_only: bool = False) -> None:
     if lora_only:
         for it in ["results/lora"] + [f"data/{t}/c{c}/baselines.json" for t, cs in k.items() for c in cs]:
             _get(it, optional=False)
-        for it in ("diagnostics/delta_norms_lora.json", "diagnostics/math_bench"):
+        for it in ("diagnostics/delta_norms_lora.json", "diagnostics/math_bench", "diagnostics/math_bench_students.json"):
             _get(it, optional=True)
         return
     required = ["results/sparsity"]
@@ -83,7 +88,7 @@ def fetch(lora_only: bool = False) -> None:
 
 
 def _load(pattern: str) -> list[dict]:
-    return [json.load(open(f)) for f in sorted(glob.glob(str(REMOTE / pattern), recursive=True))]
+    return [_read_json(f) for f in sorted(glob.glob(str(REMOTE / pattern), recursive=True))]
 
 
 def _write(name: str, rows: list[dict]) -> None:
@@ -101,16 +106,16 @@ def _write(name: str, rows: list[dict]) -> None:
 def build(lora_only: bool = False) -> None:
     """lora_only: write lora_runs.csv and nothing else (the other tables are left untouched)."""
     K = kept()
-    base = {(t, c): json.load(open(REMOTE / f"data/{t}/c{c}/baselines.json")) for t, cs in K.items() for c in cs}
+    base = {(t, c): _read_json(REMOTE / f"data/{t}/c{c}/baselines.json") for t, cs in K.items() for c in cs}
     change = {}
     for f in ("delta_norms_sparsity.json", "delta_norms_granularity.json", "delta_norms_lora.json"):
         p = REMOTE / "diagnostics" / f
         if p.exists():
-            change.update({r["run_id"]: r["l2"] for r in json.load(open(p))})
+            change.update({r["run_id"]: r["l2"] for r in _read_json(p)})
     sp = REMOTE / "diagnostics/math_bench_students.json"  # MATH check; includes the untrained model ("base")
-    math = {k: v["overall"] for k, v in json.load(open(sp)).items()} if sp.exists() else {}
+    math = {k: v["overall"] for k, v in _read_json(sp).items()} if sp.exists() else {}
     for f in glob.glob(str(REMOTE / "diagnostics/math_bench/**/*.json"), recursive=True):
-        math[os.path.basename(f)[:-5]] = json.load(open(f))["overall"]
+        math[os.path.basename(f)[:-5]] = _read_json(f)["overall"]
 
     runs = []
     for stage in ("lora",) if lora_only else ("sparsity", "granularity", "random", "lora"):
@@ -148,7 +153,7 @@ def build(lora_only: bool = False) -> None:
             continue
         if stage == "sparsity" and c["granularity"] == "weight":
             p1.append(row)
-        if stage == "granularity" or abs(row["fkey"] - 4.1667) < 1e-3:
+        if stage == "granularity" or (stage == "sparsity" and c.get("budget_blocks") == 1):
             gran.append(row)
         cost.append({k: row[k] for k in ("run_id", "task", "context", "granularity", "fkey", "lr", "n_trained")}
                     | {"train_time_s": r["train_time_s"], "train_steps": r["train_steps"], "peak_mem_gb": r["peak_mem_gb"],
@@ -190,7 +195,7 @@ def cost_bench(k: dict) -> list[dict]:
         p = REMOTE / f"diagnostics/cost_bench_{t}.json"
         if not p.exists():
             continue
-        d = json.load(open(p))
+        d = _read_json(p)
         for r in d["rows"]:
             method = f"Full fine-tuning ({r['full_scope']})" if r["granularity"] == "full" else "Weights"
             rows.append({"task": TASKS[t], "method": method, "fkey": round(r["n_trained"] / r["n_eligible"] * 100, 4),
@@ -212,11 +217,12 @@ def inference_tokens(k: dict) -> list[dict]:
     for t, cs in k.items():
         task = get_task(t)
         for c in cs:
-            ctx = json.load(open(REMOTE / f"data/{t}/c{c}/context.json"))["text"]
-            for line in open(REMOTE / f"data/{t}/c{c}/test.jsonl"):
-                q = json.loads(line)["query"]
-                n = lambda text: len(tok(build_prompt(tok, task, text, q), add_special_tokens=False)["input_ids"])
-                rows.append({"task": TASKS[t], "context": c, "with_context": n(ctx), "without_context": n(None)})
+            ctx = _read_json(REMOTE / f"data/{t}/c{c}/context.json")["text"]
+            with open(REMOTE / f"data/{t}/c{c}/test.jsonl") as fh:
+                for line in fh:
+                    q = json.loads(line)["query"]
+                    n = lambda text: len(tok(build_prompt(tok, task, text, q), add_special_tokens=False)["input_ids"])
+                    rows.append({"task": TASKS[t], "context": c, "with_context": n(ctx), "without_context": n(None)})
     return rows
 
 

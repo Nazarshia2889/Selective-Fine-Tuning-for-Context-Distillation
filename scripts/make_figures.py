@@ -42,7 +42,8 @@ plt.rcParams.update({
 
 
 def load(name: str) -> list[dict]:
-    return list(csv.DictReader(open(DATA / name)))
+    with open(DATA / name) as fh:
+        return list(csv.DictReader(fh))
 
 
 def f(x):
