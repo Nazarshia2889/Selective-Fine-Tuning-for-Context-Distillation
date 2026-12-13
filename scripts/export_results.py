@@ -74,6 +74,8 @@ def fetch(lora_only: bool = False) -> None:
             _get(it, optional=False)
         for it in ("diagnostics/delta_norms_lora.json", "diagnostics/math_bench", "diagnostics/math_bench_students.json"):
             _get(it, optional=True)
+        for t in k:  # LoRA in the controlled benchmark (stage cost_bench_lora)
+            _get(f"diagnostics/cost_bench_{t}_lora.json", optional=True)
         return
     required = ["results/sparsity"]
     required += [f"data/{t}/c{c}/{f}" for t, cs in k.items() for c in cs for f in ("baselines.json", "context.json", "test.jsonl")]
@@ -162,6 +164,7 @@ def build(lora_only: bool = False) -> None:
 
     if lora_only:
         _write("lora_runs.csv", lora)
+        _write("cost_bench_lora.csv", cost_bench(K, ("_lora",)))
         return
     m = [{"run_id": "", "model": "Untrained model", "granularity": "", "fkey": 0, "lr": "",
           "math_acc": math["base"]["acc"], "hit_limit": math["base"]["hit_limit"]}] if "base" in math else []
@@ -188,16 +191,18 @@ def build(lora_only: bool = False) -> None:
         print(f"skipped inference_tokens.csv ({e})")
 
 
-def cost_bench(k: dict) -> list[dict]:
-    """Rows of diagnostics/cost_bench_<task>.json (sfcd/analysis/cost_bench.py); fkey = % of eligible weights."""
+def cost_bench(k: dict, suffixes=("", "_80gb")) -> list[dict]:
+    """Rows of diagnostics/cost_bench_<task><suffix>.json (sfcd/analysis/cost_bench.py); fkey = % of eligible
+    weights. Suffixes: "" main benchmark, "_80gb" math re-measured on an 80 GB GPU, "_lora" the LoRA benchmark."""
     rows = []
-    for t, suffix in [(t, sfx) for t in k for sfx in ("", "_80gb")]:  # _80gb: math re-measured on an 80 GB GPU
+    for t, suffix in [(t, sfx) for t in k for sfx in suffixes]:
         p = REMOTE / f"diagnostics/cost_bench_{t}{suffix}.json"
         if not p.exists():
             continue
         d = _read_json(p)
         for r in d["rows"]:
-            method = f"Full fine-tuning ({r['full_scope']})" if r["granularity"] == "full" else "Weights"
+            method = (f"Full fine-tuning ({r['full_scope']})" if r["granularity"] == "full"
+                      else f"LoRA ({r['label'].split()[-1]})" if r["granularity"] == "lora" else "Weights")
             rows.append({"task": TASKS[t], "method": method, "fkey": round(r["n_trained"] / r["n_eligible"] * 100, 4),
                          "lr": r["lr"], "repeat": r["repeat"], "n_trained": r["n_trained"], "oom": r["oom"],
                          "train_time_s": r.get("train_time_s", ""), "peak_mem_gb": r["peak_mem_gb"],

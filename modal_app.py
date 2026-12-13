@@ -353,6 +353,35 @@ def _cost_bench_specs(base, tasks: list[str] | None = None) -> dict[str, list[di
     return specs
 
 
+def _cost_bench_lora_specs(base) -> dict[str, list[dict]]:
+    """Per task, on the same context as the main benchmark: LoRA at 1% and 4.2% at its picked lr (one-SE rule on
+    results/paper/lora_runs.csv), plus full fine-tuning of the linear layers as a reference setting that the main
+    benchmark also timed, to check this machine's speed against it (not for math: it does not fit in 40 GB)."""
+    import csv
+
+    from sfcd.analysis.select_rule import picks
+    from sfcd.config import RunCfg
+
+    names = {"Knowledge": "knowledge", "Arbitrary labels": "arbitrary_labels", "Math (digit sum mod 9)": "math_methods"}
+    ctx = {"knowledge": 0, "arbitrary_labels": 0, "math_methods": 2}
+    with open("results/paper/lora_runs.csv") as fh:
+        rows = list(csv.DictReader(fh))
+    budgets = {"0.01": ("lora 1%", {"budget_frac": 0.01}), "1 block": ("lora 4.2%", {"budget_blocks": 1})}
+    specs: dict[str, list[dict]] = {t: [] for t in ctx}
+    for (task, target), s in sorted(picks(rows, ("task", "target")).items()):
+        t = names[task]
+        label, budget = budgets[target]
+        run = RunCfg(base=base, stage="lora", task=t, context_id=ctx[t], granularity="lora", selector="none",
+                     lr=s["lr"], **budget)
+        specs[t].append({"label": label, "run": run.model_dump()})
+    b = base.model_copy(deep=True)
+    b.model.full_scope = "eligible"
+    for t in ("knowledge", "arbitrary_labels"):
+        run = RunCfg(base=b, stage="granularity", task=t, context_id=ctx[t], granularity="full", selector="none", lr=3e-6)
+        specs[t].append({"label": "full (eligible)", "run": run.model_dump()})
+    return specs
+
+
 @app.function(**gpu_kwargs)
 def teacher_val(base: dict, task: str, cid: int) -> int:
     from sfcd import pipeline
@@ -418,7 +447,7 @@ def _random_runs(base, tasks: list[str] | None = None) -> list:
 VALID_STAGES = {
     "pilot", "sparsity", "granularity", "random", "full_grid", "lora",
     "cost_bench", "prep_spawn", "prep", "data", "teacher", "filter", "mmlu", "score",
-    "progress", "rebaseline", "val_curve", "cost_bench_math80",
+    "progress", "rebaseline", "val_curve", "cost_bench_math80", "cost_bench_lora",
     "math_bench", "decoding_check",
     "delta_norms", "delta_norms_granularity", "delta_norms_lora",
     "math_bench_each", "math_bench_each_granularity", "math_bench_each_lora", "math_bench_students",
@@ -482,6 +511,12 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
         assert len(sp) == 3, [x["label"] for x in _cost_bench_specs(base)["math_methods"]]
         if not dry_run:
             print("  spawned:", cost_bench.spawn("math_methods", sp, 1, "80gb").object_id)
+        return
+    if stage == "cost_bench_lora":  # spawned, one container per task; diagnostics/cost_bench_<task>_lora.json
+        for t, sp in _cost_bench_lora_specs(base).items():
+            print(t, [x["label"] + " lr=" + str(x["run"]["lr"]) for x in sp])
+            if not dry_run:
+                print("  spawned:", cost_bench.spawn(t, sp, 3, "lora").object_id)
         return
     if stage == "cost_bench":  # spawned, one container per task; results in diagnostics/cost_bench_<task>.json
         for t, sp in _cost_bench_specs(base, sw.tasks).items():
