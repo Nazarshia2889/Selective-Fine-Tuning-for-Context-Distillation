@@ -171,7 +171,7 @@ def reeval(task: str, cid: int, stage: str = "main") -> dict:
 def progress() -> str:
     paths = _setup()
     lines = []
-    for stage in ("lr_tune", "main", "sparsity", "granularity", "random", "lora"):
+    for stage in ("lr_tune", "main", "sparsity", "granularity", "random", "lora", "val_curve"):
         d = paths.results_dir(stage)
         lines.append(f"{stage}: {len(list(d.glob('*.json'))) if d.exists() else 0} finished")
     return "\n".join(lines)
@@ -415,14 +415,14 @@ def _report(results):
 
 
 @app.function(**{**gpu_kwargs, "timeout": 3 * 3600, "retries": 0})
-def cost_bench(task: str, specs: list[dict], repeats: int = 3) -> dict:
-    """Training time and peak memory, back to back in one container; diagnostics/cost_bench_<task>.json."""
+def cost_bench(task: str, specs: list[dict], repeats: int = 3, tag: str = "") -> dict:
+    """Training time and peak memory, back to back in one container; diagnostics/cost_bench_<task>[_tag].json."""
     from sfcd.analysis.cost_bench import run_bench
     from sfcd.paths import write_json
 
     paths = _setup()
     out = run_bench(paths, specs, repeats)
-    write_json(paths.root / "diagnostics" / f"cost_bench_{task}.json", out)
+    write_json(paths.root / "diagnostics" / f"cost_bench_{task}{'_' + tag if tag else ''}.json", out)
     vol.commit()
     return {"task": task, "fast_path": out["env"]["fast_path"]}
 
@@ -455,6 +455,40 @@ def _cost_bench_specs(base) -> dict[str, list[dict]]:
             run = RunCfg(base=b, stage="granularity", task=t, context_id=ctx[t], granularity="full", lr=3e-6)
             specs[t].append({"label": f"full ({scope})", "run": run.model_dump()})
     return specs
+
+
+@app.function(**gpu_kwargs)
+def teacher_val(base: dict, task: str, cid: int) -> int:
+    from sfcd import pipeline
+
+    n = pipeline.stage_teacher_val(_setup(), _base(base), task, cid)
+    vol.commit()
+    return n
+
+
+def _val_curve_runs(base) -> list:
+    """The phase-1 runs at 1% and 4.2% (picked lr, every context), rerun with the val loss logged.
+    Same config as phase 1 except the stage, so training is identical; results/val_curve/."""
+    import csv
+
+    from sfcd.analysis.select_rule import picks
+    from sfcd.config import RunCfg
+
+    names = {"Knowledge": "knowledge", "Arbitrary labels": "arbitrary_labels", "Math (digit sum mod 9)": "math_methods"}
+    rows = list(csv.DictReader(open("results/paper/phase1_runs.csv")))
+    budgets = {"1.0": {"budget_frac": 1e-2}, "4.1667": {"budget_blocks": 1}}
+    contexts, ids = {}, {r["run_id"] for r in rows}
+    for r in rows:
+        contexts.setdefault(r["task"], set()).add(int(r["context"]))
+    runs = []
+    for (task, fkey), s in sorted(picks(rows, ("task", "fkey")).items()):
+        if fkey not in budgets:
+            continue
+        for c in sorted(contexts[task]):
+            kw = dict(base=base, task=names[task], context_id=c, granularity="weight", lr=s["lr"], **budgets[fkey])
+            assert RunCfg(stage="sparsity", **kw).run_id() in ids, f"no phase-1 run for {task} c{c} {fkey}"
+            runs.append(RunCfg(stage="val_curve", **kw))
+    return runs
 
 
 def _random_runs(base) -> list:
@@ -498,9 +532,14 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
     cands = [(t, c) for t in sw.tasks for c in range(base.data.n_candidates)]
 
     if stage in ("lr_tune", "main", "pilot", "sparsity", "range_check", "granularity", "random", "full_grid",
-                 "lora"):
+                 "lora", "val_curve"):
         if stage == "random":  # random selection at top-gradient's picked lrs; see _random_runs
             runs = _random_runs(base)
+        elif stage == "val_curve":  # teacher answers on val first (targets of the val loss), then the runs
+            runs = _val_curve_runs(base)
+            ctxs = sorted({(r.task, r.context_id) for r in runs})
+            if not dry_run:
+                print("teacher val answers:", list(teacher_val.starmap([(bd, t, c) for t, c in ctxs])))
         else:  # full_grid: only the full fine-tuning runs of the granularity stage (finished ones are skipped)
             state = {} if dry_run else read_state.remote()
             runs = expand_stage("granularity" if stage == "full_grid" else stage, sw, base, state)
@@ -523,6 +562,13 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
         _report(list(train_eval.map(payload, kwargs={"git_sha": sha, "force": force}, return_exceptions=True)))
         return
 
+    if stage == "cost_bench_math80":  # math memory on an 80 GB GPU (SFCD_GPU=A100-80GB): 4.2% and both full scopes
+        sp = [x for x in _cost_bench_specs(base)["math_methods"] if x["label"] in ("weights 4.1667%", "full (all)", "full (eligible)")]
+        print([x["label"] for x in sp])
+        assert len(sp) == 3, [x["label"] for x in _cost_bench_specs(base)["math_methods"]]
+        if not dry_run:
+            print("  spawned:", cost_bench.spawn("math_methods", sp, 1, "80gb").object_id)
+        return
     if stage == "cost_bench":  # spawned, one container per task; results in diagnostics/cost_bench_<task>.json
         for t, sp in _cost_bench_specs(base).items():
             print(t, [x["label"] + " lr=" + str(x["run"]["lr"]) for x in sp])

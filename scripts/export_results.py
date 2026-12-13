@@ -75,7 +75,7 @@ def fetch(lora_only: bool = False) -> None:
     optional = ["results/granularity", "results/random", "results/lora", "diagnostics/math_bench",
                 "diagnostics/math_bench_students.json", "diagnostics/delta_norms_sparsity.json",
                 "diagnostics/delta_norms_granularity.json", "diagnostics/delta_norms_lora.json"]
-    optional += [f"diagnostics/cost_bench_{t}.json" for t in k]
+    optional += [f"diagnostics/cost_bench_{t}{x}.json" for t in k for x in ("", "_80gb")]
     for it in required:
         _get(it, optional=False)
     for it in optional:
@@ -186,8 +186,8 @@ def build(lora_only: bool = False) -> None:
 def cost_bench(k: dict) -> list[dict]:
     """Rows of diagnostics/cost_bench_<task>.json (sfcd/analysis/cost_bench.py); fkey = % of eligible weights."""
     rows = []
-    for t in k:
-        p = REMOTE / f"diagnostics/cost_bench_{t}.json"
+    for t, suffix in [(t, sfx) for t in k for sfx in ("", "_80gb")]:  # _80gb: math re-measured on an 80 GB GPU
+        p = REMOTE / f"diagnostics/cost_bench_{t}{suffix}.json"
         if not p.exists():
             continue
         d = json.load(open(p))
@@ -196,8 +196,32 @@ def cost_bench(k: dict) -> list[dict]:
             rows.append({"task": TASKS[t], "method": method, "fkey": round(r["n_trained"] / r["n_eligible"] * 100, 4),
                          "lr": r["lr"], "repeat": r["repeat"], "n_trained": r["n_trained"], "oom": r["oom"],
                          "train_time_s": r.get("train_time_s", ""), "peak_mem_gb": r["peak_mem_gb"],
+                         "peak_reserved_gb": r.get("peak_reserved_gb", ""),
                          "gpu": d["env"]["gpu"], "torch": d["env"]["torch"], "transformers": d["env"]["transformers"]})
     return rows
+
+
+def val_curves(fetch_first: bool = True) -> None:
+    """Validation-loss reruns (results/val_curve) -> val_curves.csv, one row per evaluation step, with the
+    matching phase-1 run's test accuracy and MMLU next to the rerun's as a reproduction check."""
+    if fetch_first:
+        _get("results/val_curve", optional=False)
+    orig = {r["run_id"]: r for r in _load("results/sparsity/**/*.json")}
+    from sfcd.config import RunCfg
+
+    rows = []
+    for r in _load("results/val_curve/**/*.json"):
+        c = r["config"]
+        o = orig.get(RunCfg.model_validate({**c, "stage": "sparsity"}).run_id(), {})
+        for step, vl in r["val_curve"]:
+            tr = r["loss_curve"][max(0, step - 8):step]  # mean training loss over the 8 steps since the last val eval
+            rows.append({"run_id": r["run_id"], "task": TASKS[c["task"]], "context": c["context_id"],
+                         "fkey": round(r["frac_eligible_trained"] * 100, 4), "lr": c["lr"], "step": step,
+                         "val_loss": vl, "train_loss": sum(tr) / len(tr) if tr else "",
+                         "student_test": r["student_test"], "orig_student_test": o.get("student_test", ""),
+                         "mmlu": r["mmlu"], "orig_mmlu": o.get("mmlu", ""),
+                         "final_loss": r["final_loss"], "orig_final_loss": o.get("final_loss", "")})
+    _write("val_curves.csv", rows)
 
 
 def inference_tokens(k: dict) -> list[dict]:
@@ -224,7 +248,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fetch", action="store_true")
     ap.add_argument("--lora-only", action="store_true", help="fetch and write only lora_runs.csv")
+    ap.add_argument("--val-curves", action="store_true", help="fetch and write only val_curves.csv")
     a = ap.parse_args()
+    if a.val_curves:
+        val_curves(not a.no_fetch)
+        sys.exit()
     if not a.no_fetch:
         fetch(a.lora_only)
     build(a.lora_only)

@@ -16,7 +16,7 @@ import torch
 from sfcd.config import BaseCfg, RunCfg
 from sfcd.data import batches, make_sft_examples
 from sfcd.evaluate import MMLU_VERSION, eval_task, load_mmlu_subset, mmlu_eval, recovery
-from sfcd.model import eligible_linears, get_device, load_model
+from sfcd.model import autocast, eligible_linears, get_device, load_model
 from sfcd.paths import Paths, read_json, read_jsonl, write_json, write_jsonl
 from sfcd.tasks import Context, Example, get_task
 
@@ -134,6 +134,43 @@ def _sft_examples(paths: Paths, base: BaseCfg, task_name: str, cid: int, tok) ->
     return make_sft_examples(tok, get_task(task_name), records, base.model.max_seq_len)
 
 
+def stage_teacher_val(paths: Paths, base: BaseCfg, task_name: str, cid: int) -> int:
+    """Teacher responses (with context) on the val queries: the targets for the validation loss curve."""
+    d = paths.ctx_dir(task_name, cid)
+    if (d / "teacher_val.jsonl").exists():
+        return len(read_jsonl(d / "teacher_val.jsonl"))
+    task = get_task(task_name)
+    ctx, splits = load_context(paths, task_name, cid)
+    model, tok = load_model(base.model)
+    _, responses = eval_task(model, tok, task, splits["val"], ctx.text, base.eval, base.model)
+    write_jsonl(d / "teacher_val.jsonl", [
+        {"query": e.query, "answer": e.answer, "teacher_response": r, "teacher_correct": task.is_correct(r, e)}
+        for e, r in zip(splits["val"], responses)
+    ])
+    del model
+    _free()
+    return len(responses)
+
+
+@torch.no_grad()
+def mean_token_loss(model, examples: list[dict], pad_id: int, model_cfg, micro_batch_size: int) -> float:
+    """Mean cross-entropy per answer token over the examples (same loss as training, pooled over tokens)."""
+    from sfcd.data import collate
+
+    device = next(model.parameters()).device
+    tot, n = 0.0, 0
+    for i in range(0, len(examples), micro_batch_size):
+        b = {k: v.to(device) for k, v in collate(examples[i:i + micro_batch_size], pad_id).items()}
+        with autocast(model_cfg, device):
+            logits = model(input_ids=b["input_ids"], attention_mask=b["attention_mask"]).logits
+        lg, lab = logits[:, :-1].float(), b["labels"][:, 1:]
+        m = lab != -100
+        tot += float(torch.nn.functional.cross_entropy(lg[m], lab[m], reduction="sum"))
+        n += int(m.sum())
+        del logits, lg
+    return tot / max(1, n)
+
+
 def answer_tokens(ex: dict) -> int:
     return sum(l != -100 for l in ex["labels"])
 
@@ -232,8 +269,13 @@ def stage_train_eval(paths: Paths, run: RunCfg, force: bool = False) -> dict:
                         resume="allow", config={**run.model_dump(), "run_id": rid}, reinit=True)
 
     examples = _sft_examples(paths, base, run.task, run.context_id, tok)
+    eval_fn = None
+    if run.stage == "val_curve":  # same run as phase 1, plus the val loss every 8 steps (training unchanged)
+        recs = read_jsonl(paths.ctx_dir(run.task, run.context_id) / "teacher_val.jsonl")
+        val_ex = make_sft_examples(tok, task, recs, base.model.max_seq_len)
+        eval_fn = lambda: mean_token_loss(model, val_ex, tok.pad_token_id, base.model, base.train.micro_batch_size)
     stats = train_sft(model, trainable, examples, tok.pad_token_id, base.train, run.lr, base.model,
-                      log=(lambda d: wb.log(d)) if wb else None)
+                      log=(lambda d: wb.log(d)) if wb else None, eval_fn=eval_fn, eval_every=8)
 
     # --- storage
     delta = export_delta(model, run.granularity, trainable)

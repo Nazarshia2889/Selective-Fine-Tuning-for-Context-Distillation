@@ -74,9 +74,10 @@ def _one(paths: Paths, run: RunCfg) -> dict:
     out = {"n_trained": n, "n_eligible": sum(li.numel for li in linears)}
     try:
         stats = train_sft(model, trainable, examples, tok.pad_token_id, base.train, run.lr, base.model)
-        out |= {k: stats[k] for k in ("train_time_s", "train_steps", "peak_mem_gb", "final_loss")} | {"oom": False}
+        out |= {k: stats[k] for k in ("train_time_s", "train_steps", "peak_mem_gb", "peak_reserved_gb", "final_loss")} | {"oom": False}
     except torch.OutOfMemoryError:
-        out |= {"oom": True, "peak_mem_gb": torch.cuda.max_memory_allocated() / 2**30}
+        out |= {"oom": True, "peak_mem_gb": torch.cuda.max_memory_allocated() / 2**30,
+                "peak_reserved_gb": torch.cuda.max_memory_reserved() / 2**30}
     del model, trainable, mask
     _free()
     return out
@@ -87,6 +88,8 @@ def run_bench(paths: Paths, specs: list[dict], repeats: int = 3) -> dict:
     runs = [(s["label"], RunCfg.model_validate(s["run"])) for s in specs]
     m, _ = load_model(runs[0][1].base.model, get_device())
     env = environment(m)
+    if torch.cuda.is_available():
+        env["gpu_total_gib"] = torch.cuda.get_device_properties(0).total_memory / 2**30
     del m
     log.info("environment: %s", env)
     _one(paths, runs[0][1])  # warm-up, discarded

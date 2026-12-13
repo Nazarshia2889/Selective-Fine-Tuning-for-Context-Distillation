@@ -248,17 +248,26 @@ def fig_forgetting(p1, mathrows, gran, lora=None):
 
 
 # ----------------------------------------------------------------------------- F5: efficiency
-def fig_efficiency(bench, tokens):
+def split_bench(bench):
+    """The controlled 40 GB benchmark, and (task, method) -> row of the 80 GB re-measurement (math full
+    fine-tuning, which did not fit in 40 GB). 80 GB times are not comparable with the 40 GB benchmark."""
+    b40 = [r for r in bench if "80GB" not in r["gpu"]]
+    b80 = {(r["task"], r["method"]): r for r in bench if "80GB" in r["gpu"]}
+    return b40, b80
+
+
+def fig_efficiency(bench, tokens, cost=None):
     """Memory and time from the controlled benchmark (cost_bench.csv): mean of 3 repeats, bars = min-max."""
+    bench, b80 = split_bench(bench)
     fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.2), gridspec_kw={"width_ratios": [1, 1, 0.8]})
     pos = {s: i for i, s in enumerate(SHARES)}
     FULL = {"Full fine-tuning (all)": (len(SHARES), "s"), "Full fine-tuning (eligible)": (len(SHARES) + 1, "^")}
-    for ax, col, lab in zip(axes[:2], ["peak_mem_gb", "train_time_s"], ["Peak GPU memory (GB)", "Training time (s)"]):
+    for ax, col, lab in zip(axes[:2], ["peak_mem_gb", "train_time_s"], ["Peak GPU memory (GiB)", "Training time (s)"]):
         for j, t in enumerate(TASKS):
             off, c = (j - 1) * 0.12, COLOR[t]
             xs, ys, lo, hi = [], [], [], []
             for s in SHARES:
-                v = [float(r[col]) for r in bench if r["task"] == t and r["method"] == "Weights" and abs(float(r["fkey"]) - s) < 1e-3]
+                v = [float(r[col]) for r in bench if r["task"] == t and r["method"] == "Weights" and abs(float(r["fkey"]) - s) < 1e-6]  # exact: shares differ by 1e-4
                 if v:
                     m = st.mean(v)
                     xs.append(pos[s] + off), ys.append(m), lo.append(m - min(v)), hi.append(max(v) - m)
@@ -269,6 +278,9 @@ def fig_efficiency(bench, tokens):
                     v = [float(r[col]) for r in rs]
                     m = st.mean(v)
                     ax.errorbar([x + off], [m], yerr=[[m - min(v)], [max(v) - m]], fmt=mk, color=c, ms=4, capsize=2, elinewidth=0.8)
+                elif rs and col == "peak_mem_gb" and (t, meth) in b80:  # did not fit in 40 GB; measured on 80 GB
+                    m80 = float(b80[(t, meth)]["peak_mem_gb"])
+                    ax.plot([x + off], [m80], mk, color=c, ms=4, mfc="white", mew=1.0)
                 elif rs and col == "peak_mem_gb":  # did not fit on the 40 GB GPU
                     ax.plot([x + off], [GPU_GB], "x", color=c, ms=6, mew=1.5)
         ax.set_xticks(list(range(len(SHARES))) + [v[0] for v in FULL.values()],
@@ -279,9 +291,10 @@ def fig_efficiency(bench, tokens):
         ax.set_title(lab)
         if col == "peak_mem_gb":
             ax.axhline(GPU_GB, color="0.6", ls="--", lw=0.7)
-            ax.text(-0.3, GPU_GB + 0.8, "GPU limit (40 GB)", fontsize=6, color="0.4")
-            ax.annotate("out of memory", (FULL["Full fine-tuning (eligible)"][0] + 0.12, GPU_GB), xytext=(0, -14),
-                        textcoords="offset points", ha="right", fontsize=6, color=COLOR[TASKS[2]])
+            ax.text(-0.3, GPU_GB + 0.8, "40 GB GPU", fontsize=6, color="0.4")
+            if b80:
+                ax.annotate("open: 80 GB GPU", (FULL["Full fine-tuning (eligible)"][0] + 0.12, GPU_GB), xytext=(-6, 3),
+                            textcoords="offset points", ha="right", va="bottom", fontsize=5.5, color=COLOR[TASKS[2]])
             ax.set_ylim(0, 45)
         else:
             ax.set_ylim(0, None)
@@ -392,14 +405,26 @@ def fig_boxplots(p1, mathrows):
 
 
 # ----------------------------------------------------------------------------- F8: training loss (appendix)
-def fig_loss(p1, curves):
+def fig_loss(p1, curves, val=None):
+    """Top: training loss per share at the picked lr (mean over contexts). Bottom (when val is given): the
+    1% and 4.2% picked runs rerun with the validation loss logged; training loss is the mean over the
+    8 steps before each validation point."""
+    from matplotlib.ticker import LogLocator, NullFormatter
+
     by_run = defaultdict(list)
     for c in curves:
         by_run[c["run_id"]].append((int(c["step"]), float(c["loss"])))
     sel = {(t, float(fk)): v for (t, fk), v in picks(p1, ("task", "fkey")).items()}
-    fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.1), sharey=False)
+    rows = 2 if val else 1
+    fig, axes = plt.subplots(rows, 3, figsize=(FULL_W, 2.1 * rows), sharey=False, squeeze=False)
     grays = plt.cm.viridis([i / (len(SHARES) - 1) for i in range(len(SHARES))])
-    for ax, t in zip(axes, TASKS):
+
+    def logy(ax):
+        ax.set_yscale("log")
+        ax.yaxis.set_major_locator(LogLocator(base=10, numticks=4))
+        ax.yaxis.set_minor_formatter(NullFormatter())  # minor labels collided on narrow ranges
+
+    for ax, t in zip(axes[0], TASKS):
         for s, c in zip(SHARES, grays):
             if (t, s) not in sel:
                 continue
@@ -409,9 +434,28 @@ def fig_loss(p1, curves):
                 continue
             n = min(len(x) for x in cs)
             ax.plot(range(n), [st.mean(x[k][1] for x in cs) for k in range(n)], color=c, lw=0.9, label=share_label(s))
-        ax.set(yscale="log", xlabel="Training step", title=SHORT[t])
-    axes[0].set_ylabel("Training loss (log)")
-    axes[0].legend(frameon=False, title="Share", title_fontsize=7)
+        logy(ax)
+        ax.set(xlabel="Training step", title=SHORT[t])
+    axes[0][0].set_ylabel("Training loss (log)")
+    axes[0][0].legend(frameon=False, title="Share", title_fontsize=7)
+    if val:
+        g = defaultdict(lambda: defaultdict(list))
+        for r in val:
+            g[(r["task"], float(r["fkey"]))][int(r["step"])].append(r)
+        for ax, t in zip(axes[1], TASKS):
+            for s, c in ((1.0, grays[4]), (4.1667, grays[5])):
+                pts = sorted(g[(t, s)].items())
+                if not pts:
+                    continue
+                st_ = [k for k, _ in pts]
+                ax.plot(st_, [st.mean(float(x["val_loss"]) for x in v) for _, v in pts], color=c, lw=1.0, ls="--",
+                        marker="o", ms=2.5, label=f"{share_label(s)} validation")
+                tr = [(k, st.mean(float(x["train_loss"]) for x in v)) for k, v in pts if v[0]["train_loss"] != ""]
+                ax.plot([k for k, _ in tr], [y for _, y in tr], color=c, lw=1.0, label=f"{share_label(s)} training")
+            logy(ax)
+            ax.set(xlabel="Training step")
+        axes[1][0].set_ylabel("Training (solid) and\nvalidation (dashed) loss")
+        axes[1][0].legend(frameon=False, fontsize=6)
     fig.tight_layout()
     save(fig, "f8_training_loss")
 
@@ -444,16 +488,20 @@ def table_picked(p1):
     _wt("t_picked_runs", lines)
 
 
-def table_efficiency(bench):
+def table_efficiency(bench, cost=None):
     """Controlled benchmark: mean over 3 repeats (min-max across repeats is within a few seconds)."""
+    bench, b80 = split_bench(bench)
     meths = [("Weights", "Weights, 4.2\\%"), ("Full fine-tuning (eligible)", "Full, linear layers"),
              ("Full fine-tuning (all)", "Full, all weights")]
     lines = [r"\begin{tabular}{llrrr}", r"\toprule",
-             r"Task & Method & Trained (M) & Memory (GB) & Time (s) \\", r"\midrule"]
+             r"Task & Method & Trained (M) & Memory (GiB) & Time (s) \\", r"\midrule"]
     for t in TASKS:
         for m, name in meths:
             rs = [r for r in bench if r["task"] == t and r["method"] == m and (m != "Weights" or abs(float(r["fkey"]) - 4.1667) < 1e-3)]
             n = float(rs[0]["n_trained"]) / 1e6
+            if rs[0]["oom"] == "True" and (t, m) in b80:
+                lines.append(f"{SHORT[t]} & {name} & {n:,.1f} & {float(b80[(t, m)]['peak_mem_gb']):.1f}$^*$ & -- \\\\")
+                continue
             if rs[0]["oom"] == "True":
                 lines.append(f"{SHORT[t]} & {name} & {n:,.1f} & \\multicolumn{{2}}{{c}}{{out of memory (40 GB)}} \\\\")
                 continue
@@ -607,10 +655,10 @@ if __name__ == "__main__":
     fig_recovery(p1, gran, lora)
     fig_forgetting(p1, mathrows, gran, lora)
     bench = load("cost_bench.csv")
-    fig_efficiency(bench, load("inference_tokens.csv"))
+    fig_efficiency(bench, load("inference_tokens.csv"), cost)
     fig_granularity(gran, lora)
     fig_boxplots(p1, mathrows)
-    fig_loss(p1, curves)
+    fig_loss(p1, curves, load("val_curves.csv") if (DATA / "val_curves.csv").exists() else None)
     if (DATA / "random_runs.csv").exists():
         fig_random(p1, load("random_runs.csv"))
     if lora:  # standalone LoRA figures (not in the paper; f2(c), f3, f4 and f6 carry LoRA)
@@ -618,4 +666,4 @@ if __name__ == "__main__":
         fig_lora_change(p1, lora)
     table_tasks(p1)
     table_picked(p1)
-    table_efficiency(bench)
+    table_efficiency(bench, cost)

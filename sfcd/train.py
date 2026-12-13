@@ -14,7 +14,10 @@ from sfcd.model import autocast
 
 def train_sft(model, trainable: list[torch.nn.Parameter], examples: list[dict], pad_id: int,
               cfg: TrainCfg, lr: float, model_cfg: ModelCfg,
-              log: Callable[[dict], None] | None = None) -> dict:
+              log: Callable[[dict], None] | None = None,
+              eval_fn: Callable[[], float] | None = None, eval_every: int = 0) -> dict:
+    """eval_fn (optional): returns a held-out loss; called at step 0, every eval_every steps and at the end.
+    It runs under no_grad in eval mode and draws no random numbers, so training itself is unchanged."""
     from transformers import get_cosine_schedule_with_warmup
 
     device = next(model.parameters()).device
@@ -28,8 +31,18 @@ def train_sft(model, trainable: list[torch.nn.Parameter], examples: list[dict], 
     if device.type == "cuda":
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
-    model.train()
+    val_curve = []
+
+    def _eval():
+        model.eval()
+        with torch.no_grad():
+            val_curve.append((step, float(eval_fn())))
+        model.train()
+
     t0, step, losses = time.time(), 0, []
+    if eval_fn:
+        _eval()
+    model.train()
     for epoch in range(cfg.epochs):
         for batch in batches(examples, cfg.batch_size, pad_id, seed=cfg.seed + epoch):
             loss = 0.0
@@ -45,9 +58,13 @@ def train_sft(model, trainable: list[torch.nn.Parameter], examples: list[dict], 
             opt.zero_grad(set_to_none=True)
             step += 1
             losses.append(float(loss))
+            if eval_fn and eval_every and step % eval_every == 0 and step < total:
+                _eval()
             if log:
                 log({"train/loss": losses[-1], "train/grad_norm": float(gnorm),
                      "train/lr": sched.get_last_lr()[0], "train/epoch": epoch, "train/step": step})
+    if eval_fn:
+        _eval()
     if device.type == "cuda":
         torch.cuda.synchronize()
     stats = {
@@ -58,7 +75,12 @@ def train_sft(model, trainable: list[torch.nn.Parameter], examples: list[dict], 
         "epoch_losses": [sum(losses[e * steps_per_epoch:(e + 1) * steps_per_epoch]) / steps_per_epoch
                          for e in range(cfg.epochs)],
         "loss_curve": losses,
+        # GiB (2**30 bytes). Allocated = live tensors; reserved = what the caching allocator holds from the GPU,
+        # which is what runs out first.
         "peak_mem_gb": torch.cuda.max_memory_allocated() / 2**30 if device.type == "cuda" else None,
+        "peak_reserved_gb": torch.cuda.max_memory_reserved() / 2**30 if device.type == "cuda" else None,
     }
+    if eval_fn:
+        stats["val_curve"] = val_curve
     del opt
     return stats
