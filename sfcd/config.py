@@ -75,7 +75,8 @@ class BaseCfg(BaseModel):
 
 class RunCfg(BaseModel):
     base: BaseCfg
-    stage: Literal["main", "lr_tune", "smoke", "sparsity", "granularity", "random", "lora", "val_curve"] = "main"
+    # main/lr_tune: the first protocol, kept so its saved runs (Appendix E MMLU check) still validate
+    stage: Literal["main", "lr_tune", "smoke", "sparsity", "granularity", "random", "lora", "val_curve"]
     task: str
     context_id: int
     granularity: Granularity

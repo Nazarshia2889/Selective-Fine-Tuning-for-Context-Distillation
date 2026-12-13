@@ -10,7 +10,6 @@ from sfcd.config import DataCfg, ModelCfg, TrainCfg, load_base, load_sweep
 from sfcd.model import eligible_linears
 from sfcd.selection.selectors import budget_params, random_scores, select
 from sfcd.sparse.params import apply_selection, export_delta, merge_into_base
-from sfcd.tasks.base_arith import BaseArithTask, to_base, worked_solution
 from sfcd.tasks.knowledge import KnowledgeTask
 
 
@@ -39,19 +38,6 @@ def test_overrides():
 
 
 # ----------------------------------------------------------------------------- tasks
-
-
-def test_base_arith():
-    assert to_base(10, 7) == "13"
-    sol = worked_solution(int("66", 7), int("1", 7), 7)
-    assert sol.endswith("Answer: 100")
-    task = BaseArithTask()
-    ctx, sp = task.build(0, DataCfg())
-    assert [len(sp[s]) for s in ("train", "val", "test")] == [500, 100, 200]
-    assert not ({e.query for e in sp["train"]} & {e.query for e in sp["test"]})
-    e = sp["test"][0]
-    assert task.is_correct(f"Step 1: ...\nAnswer: {e.answer}", e)
-    assert "base 7" in ctx.text and "base" not in e.query
 
 
 def test_knowledge_heldout_wordings():

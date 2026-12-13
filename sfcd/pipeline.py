@@ -215,6 +215,14 @@ def _git_sha() -> str | None:
 
 
 def stage_train_eval(paths: Paths, run: RunCfg, force: bool = False) -> dict:
+    """Train and evaluate one run; the result is cached at results/<stage>/<run_id>.json.
+
+    1. Selection: load the context's gradient scores (or random scores) and pick the run's weights, rows or
+       blocks; LoRA and full fine-tuning skip this.
+    2. Training: fine-tune only those parameters on the teacher's answers (Eq. 1), without the context.
+    3. Storage: save the learned change as a safetensors delta and record its size.
+    4. Evaluation: merge the change, then score test/val accuracy, recovery and MMLU.
+    """
     from sfcd.selection.selectors import budget_params, random_scores, select
     from sfcd.sparse.params import (LORA_ALPHA_PER_RANK, apply_selection, count_params, delta_nbytes,
                                     export_delta, lora_rank_for_budget, merge_into_base)
@@ -369,98 +377,6 @@ def apply_saved_delta(model, granularity: str, delta: dict[str, torch.Tensor]) -
             params = dict(model.named_parameters())
             for name, v in delta.items():
                 params[name].copy_(v.to(params[name].device, params[name].dtype))
-
-
-def stage_reeval_context(paths: Paths, task_name: str, cid: int, stage: str = "main") -> dict:
-    """Recompute baselines and every saved run of one context with the current eval code (no training)."""
-    from safetensors.torch import load_file
-
-    files = []
-    for f in sorted(paths.results_dir(stage).glob("*.json")):
-        r = read_json(f)
-        if r["config"]["task"] == task_name and r["config"]["context_id"] == cid:
-            files.append((f, r))
-    if not files:
-        return {"task": task_name, "context_id": cid, "n": 0}
-    base = BaseCfg.model_validate(files[0][1]["config"]["base"])
-    task = get_task(task_name)
-    ctx, splits = load_context(paths, task_name, cid)
-    model, tok = load_model(base.model)
-    orig = {n: p.detach().clone() for n, p in model.named_parameters()}
-
-    # baselines (teacher training answers are left untouched)
-    bpath = paths.ctx_dir(task_name, cid) / "baselines.json"
-    b = read_json(bpath)
-    if b.get("eval_version") != EVAL_VERSION:
-        b_old = {k: b[k] for k in ("zero_shot_val", "icl_val", "zero_shot_test", "icl_test")}
-        for split in ("val", "test"):
-            b[f"zero_shot_{split}"], _ = eval_task(model, tok, task, splits[split], None, base.eval, base.model)
-            b[f"icl_{split}"], _ = eval_task(model, tok, task, splits[split], ctx.text, base.eval, base.model)
-        b["v1"], b["eval_version"] = b_old, EVAL_VERSION
-        write_json(bpath, b)
-
-    done = 0
-    for f, r in files:
-        if r.get("eval_version") == EVAL_VERSION:
-            continue
-        g = r["config"]["granularity"]
-        with torch.no_grad():
-            for n, p in model.named_parameters():
-                p.copy_(orig[n])
-        apply_saved_delta(model, g, load_file(str(paths.delta(stage, r["run_id"]))))
-        test_acc, test_preds = eval_task(model, tok, task, splits["test"], None, base.eval, base.model)
-        val_acc, _ = eval_task(model, tok, task, splits["val"], None, base.eval, base.model)
-        r["v1"] = {k: r.get(k) for k in ("student_test", "student_val", "zero_shot_test", "icl_test", "recovery_test")}
-        r.update({
-            "student_test": test_acc, "student_val": val_acc,
-            "zero_shot_test": b["zero_shot_test"], "icl_test": b["icl_test"],
-            "recovery_test": recovery(test_acc, b["zero_shot_test"], b["icl_test"], b.get("trivial_test", 0.0)),
-            "sample_preds": [{"query": e.query, "gold": e.answer, "pred": p}
-                             for e, p in list(zip(splits["test"], test_preds))[:10]],
-            "eval_version": EVAL_VERSION,
-        })
-        write_json(f, r)
-        done += 1
-        log.info("re-eval %s: test %.3f (was %.3f)", r["name"], test_acc, r["v1"]["student_test"])
-    return {"task": task_name, "context_id": cid, "n": len(files), "reevaluated": done,
-            "zero_shot_test": b["zero_shot_test"], "icl_test": b["icl_test"], "baseline_v1": b.get("v1")}
-
-
-def stage_rescore_mmlu(paths: Paths, task_name: str, cid: int, stages=("lr_tune", "main")) -> dict:
-    """Rescore MMLU (option-text) for every saved run of one context, from its saved delta. Old score kept
-    as mmlu_letter. The base-model score is recomputed too (deterministic, so concurrent writers agree)."""
-    from safetensors.torch import load_file
-
-    files = []
-    for stage in stages:
-        d = paths.results_dir(stage)
-        for f in sorted(d.glob("*.json")) if d.exists() else []:
-            r = read_json(f)
-            if r["config"]["task"] == task_name and r["config"]["context_id"] == cid:
-                files.append((stage, f, r))
-    if not files:
-        return {"task": task_name, "context_id": cid, "n": 0}
-    base = BaseCfg.model_validate(files[0][2]["config"]["base"])
-    model, tok = load_model(base.model)
-    mb = stage_mmlu_base(paths, base, (model, tok))
-    items = load_mmlu_subset(base.eval.mmlu_n, base.eval.mmlu_seed)
-    orig = {n: p.detach().clone() for n, p in model.named_parameters()}
-    done = 0
-    for stage, f, r in files:
-        if r.get("mmlu_version") == MMLU_VERSION:
-            continue
-        with torch.no_grad():
-            for n, p in model.named_parameters():
-                p.copy_(orig[n])
-        apply_saved_delta(model, r["config"]["granularity"], load_file(str(paths.delta(stage, r["run_id"]))))
-        mm = mmlu_eval(model, tok, items, base.eval, base.model)
-        r.update({"mmlu": mm["acc"], "mmlu_base": mb["mmlu"], "mmlu_forgetting": mb["mmlu"] - mm["acc"],
-                  "mmlu_letter": r.get("mmlu_letter", r.get("mmlu")),
-                  "mmlu_base_letter": mb.get("mmlu_letter"), "mmlu_version": MMLU_VERSION})
-        write_json(f, r)
-        done += 1
-        log.info("mmlu %s: %.3f (letter %.3f)", r["name"], mm["acc"], r["mmlu_letter"])
-    return {"task": task_name, "context_id": cid, "n": len(files), "rescored": done, "mmlu_base": mb}
 
 
 def stage_env_check(paths: Paths, base: BaseCfg, task_name: str, cid: int, write: bool = False) -> dict:

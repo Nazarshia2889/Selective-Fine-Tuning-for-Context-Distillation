@@ -25,7 +25,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="trl-internal-testing/tiny-Qwen2ForCausalLM-2.5")
     ap.add_argument("--root", default="outputs/smoke")
-    ap.add_argument("--tasks", nargs="+", default=["knowledge", "base_arith"])
+    ap.add_argument("--tasks", nargs="+", default=["knowledge", "math_methods"])
     ap.add_argument("--set", nargs="*", default=[], help="extra dotted overrides, e.g. train.epochs=2")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")

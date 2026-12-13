@@ -151,15 +151,6 @@ def train_eval(run: dict, git_sha: str | None = None, force: bool = False) -> di
     return {k: res.get(k) for k in ("name", "recovery_test", "student_test", "peak_mem_gb", "train_time_s")}
 
 
-@app.function(**{**gpu_kwargs, "timeout": 6 * 3600})
-def reeval(task: str, cid: int, stage: str = "main") -> dict:
-    from sfcd import pipeline
-
-    out = pipeline.stage_reeval_context(_setup(), task, cid, stage)
-    vol.commit()
-    return out
-
-
 @app.function(volumes={ROOT: vol}, timeout=600)
 def progress() -> str:
     paths = _setup()
@@ -177,18 +168,6 @@ def read_state() -> dict:
     return pipeline.read_state(_setup())
 
 
-@app.function(volumes={ROOT: vol}, timeout=3 * 3600, memory=65536)
-def overlap(contexts: list[tuple[str, int]]) -> str:
-    from sfcd.analysis.overlap import overlap_table
-
-    paths = _setup()
-    df = overlap_table(paths, [tuple(c) for c in contexts])
-    (paths.root / "tables").mkdir(parents=True, exist_ok=True)
-    df.to_csv(paths.root / "tables" / "overlap.csv", index=False)
-    vol.commit()
-    return df.to_csv(index=False)
-
-
 @app.function(**gpu_kwargs)
 def env_check(base: dict, task: str, cid: int, write: bool = False) -> dict:
     from sfcd import pipeline
@@ -197,15 +176,6 @@ def env_check(base: dict, task: str, cid: int, write: bool = False) -> dict:
     paths = _setup()
     out = pipeline.stage_env_check(paths, _base(base), task, cid, write)
     write_json(paths.root / "diagnostics" / f"env_check_{task}_c{cid}.json", out)
-    vol.commit()
-    return out
-
-
-@app.function(**{**gpu_kwargs, "timeout": 6 * 3600})
-def rescore_mmlu(task: str, cid: int) -> dict:
-    from sfcd import pipeline
-
-    out = pipeline.stage_rescore_mmlu(_setup(), task, cid)
     vol.commit()
     return out
 
@@ -319,24 +289,6 @@ def mmlu_check(run_ids: list[str], stage: str = "main") -> dict:
     write_json(paths.root / "diagnostics" / "mmlu_check.json", out)
     vol.commit()
     return out
-
-
-PROBE_SPECS = [  # label, task, constructor kwargs
-    ("base7_small_8shots", "base_arith", {"variant": "small", "n_shots": 8}),
-    ("base7_small_16shots", "base_arith", {"variant": "small", "n_shots": 16}),
-    ("base7_small_32shots", "base_arith", {"variant": "small", "n_shots": 32}),
-    ("operator", "rule_arith", {"rule": "operator"}),
-    ("procedure", "rule_arith", {"rule": "procedure"}),
-]
-
-
-@app.function(**gpu_kwargs)
-def probe_tasks(base: dict, specs: list, context_ids: list[int], n: int) -> list[dict]:
-    from sfcd.analysis.probe import probe
-    from sfcd.tasks import _REGISTRY
-
-    _setup()  # HF cache on the volume
-    return probe(_base(base), {label: _REGISTRY[t](**kw) for label, t, kw in specs}, context_ids, n)
 
 
 def _git_sha() -> str | None:
@@ -466,11 +418,11 @@ def _random_runs(base, tasks: list[str] | None = None) -> list:
 VALID_STAGES = {
     "pilot", "sparsity", "granularity", "random", "full_grid", "lora",
     "cost_bench", "prep_spawn", "prep", "data", "teacher", "filter", "mmlu", "score",
-    "reeval", "rescore_mmlu", "progress", "rebaseline",
+    "progress", "rebaseline", "val_curve", "cost_bench_math80",
     "math_bench", "decoding_check",
     "delta_norms", "delta_norms_granularity", "delta_norms_lora",
     "math_bench_each", "math_bench_each_granularity", "math_bench_each_lora", "math_bench_students",
-    "mmlu_check", "probe", "probe_math_methods", "probe_method", "overlap",
+    "mmlu_check", "probe_math_methods",
 }
 
 
@@ -485,7 +437,7 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
     from sfcd.tasks import get_task
 
     sw = load_sweep(sweep)
-    if tasks:  # e.g. --tasks knowledge,base_arith restricts every stage to these tasks
+    if tasks:  # e.g. --tasks knowledge,math_methods restricts every stage to these tasks
         sw.tasks = [t.strip() for t in tasks.split(",") if t.strip()]
     base = load_base(sw.base_config, [o for o in overrides.split(",") if o])
     bd = base.model_dump()
@@ -556,22 +508,6 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
         kept = read_state.remote()["kept"] or {}
         jobs = [(bd, t, c) for t, cs in kept.items() for c in cs]
         _report(list(score.starmap(jobs, return_exceptions=True)))
-    if stage == "reeval":
-        kept = read_state.remote()["kept"] or {}
-        jobs = [(t, c) for t, cs in kept.items() for c in cs]
-        if spawn:
-            reeval.spawn_map([j[0] for j in jobs], [j[1] for j in jobs])
-            print(f"submitted {len(jobs)} re-eval jobs")
-            return
-        _report(list(reeval.starmap(jobs, return_exceptions=True)))
-    if stage == "rescore_mmlu":
-        kept = read_state.remote()["kept"] or {}
-        jobs = [(t, c) for t, cs in kept.items() for c in cs]
-        if spawn:
-            rescore_mmlu.spawn_map([j[0] for j in jobs], [j[1] for j in jobs])
-            print(f"submitted {len(jobs)} MMLU rescoring jobs")
-            return
-        _report(list(rescore_mmlu.starmap(jobs, return_exceptions=True)))
     if stage == "progress":
         print(progress.remote())
     if stage == "rebaseline":  # recompute baselines in the current environment for the given tasks
@@ -623,29 +559,6 @@ def main(stage: str = "prep", sweep: str = "configs/sweep.yaml", overrides: str 
         Path("results").mkdir(exist_ok=True)
         Path("results/mmlu_check.json").write_text(json.dumps(out, indent=2))
         print("wrote results/mmlu_check.json")
-    if stage == "probe":
-        import json
-
-        rows = probe_tasks.remote(bd, PROBE_SPECS, [0, 1], 50)
-        Path("results").mkdir(exist_ok=True)
-        Path("results/probe.json").write_text(json.dumps(rows, indent=2))
-        for r in rows:
-            print(f"{r['variant']:20s} c{r['context_id']}  with context={r['icl']:.2f}  without={r['zero_shot']:.2f}  gap={r['gap']:+.2f}")
     if stage == "probe_math_methods":  # spawned; result in diagnostics/probe_math_methods.json
         print("spawned:", probe_math_methods.spawn(bd).object_id)
         return
-    if stage == "probe_method":
-        import json
-
-        rows = probe_tasks.remote(bd, [("method_math", "method_math", {})], [0, 1, 2, 3, 4], 50)
-        Path("results").mkdir(exist_ok=True)
-        Path("results/probe_method.json").write_text(json.dumps(rows, indent=2))
-        from sfcd.tasks.method_math import FAMILIES as fams
-        for r in rows:
-            print(f"{fams[r['context_id']]:15s} with context={r['icl']:.2f}  without={r['zero_shot']:.2f}  gap={r['gap']:+.2f}")
-    if stage == "overlap":
-        kept = read_state.remote()["kept"] or {}
-        ctxs = [(t, c) for t, cs in kept.items() for c in cs]
-        Path("results").mkdir(exist_ok=True)
-        Path("results/overlap.csv").write_text(overlap.remote(ctxs))
-        print("wrote results/overlap.csv")
