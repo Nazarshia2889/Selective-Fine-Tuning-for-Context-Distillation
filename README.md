@@ -260,7 +260,7 @@ every run) is not plotted but is the source of the per-run storage sizes quoted 
   the export follow your `data/kept.json`.
 - **Compute:** a training run takes about a minute on an A100-40GB. The paper trained 367 models.
 - **Trained students:** each run saves its weight change to `deltas/<stage>/<run_id>.safetensors` on the
-  Modal volume. The 56 LoRA students are in [`checkpoints/lora/`](checkpoints/lora/README.md) (2.9 GB, with
+  Modal volume. The 56 LoRA students are in [`lora_checkpoints/`](lora_checkpoints/README.md) (2.9 GB, with
   each run's result file and an index). The other students are not published; every student can be
   regenerated with the stages above, and the figures need only the committed CSVs.
 - **LoRA results volume:** the paper's LoRA runs were made on a separate volume (`sfcd-lora`, a copy of the

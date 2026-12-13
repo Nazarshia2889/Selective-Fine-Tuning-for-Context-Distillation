@@ -33,7 +33,7 @@ from sfcd.model import load_model
 from sfcd.pipeline import apply_saved_delta
 
 model, tok = load_model(ModelCfg())           # Qwen/Qwen3.5-0.8B, fp32
-apply_saved_delta(model, "lora", load_file("checkpoints/lora/<run_id>.safetensors"))
+apply_saved_delta(model, "lora", load_file("lora_checkpoints/<run_id>.safetensors"))
 # model is now the student: W <- W + lora_B @ lora_A in every eligible linear layer
 ```
 
