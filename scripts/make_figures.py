@@ -269,13 +269,29 @@ def split_bench(bench):
     return b40, b80
 
 
-def fig_efficiency(bench, tokens):
-    """Memory and time from the controlled benchmark (cost_bench.csv): mean of 3 repeats, bars = min-max."""
+# The one context per task that the controlled benchmark uses (modal_app._cost_bench_specs).
+BENCH_CTX = {"Knowledge": "0", "Arbitrary labels": "0", "Math (digit sum mod 9)": "2"}
+
+
+def fig_efficiency(bench, tokens, lora=None, lora_bench=None):
+    """Memory and time from the controlled benchmark (cost_bench.csv): mean of 3 repeats, bars = min-max.
+    Columns: each share | LoRA at 1% and 4.2% | full fine-tuning of the linear layers and of all weights.
+    Filled markers: 40 GB GPU. Open markers: re-measured on an 80 GB GPU (math full fine-tuning, which does not
+    fit in 40 GB).
+    LoRA comes from its own run of the same benchmark (lora_bench = cost_bench_lora.csv: same contexts, GPU type and
+    procedure), in both panels. Without it, LoRA memory comes from the LoRA training runs on the benchmark's
+    context (BENCH_CTX; peak memory is deterministic for a given setting and context: for sparse weights, training
+    runs on these contexts match the benchmark within 0.02 GiB) and LoRA is left out of the time panel, since
+    training-run times are not comparable (shared, concurrent containers)."""
     bench, b80 = split_bench(bench)
     fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.2), gridspec_kw={"width_ratios": [1, 1, 0.8]})
     pos = {s: i for i, s in enumerate(SHARES)}
-    FULL = {"Full fine-tuning (all)": (len(SHARES), "s"), "Full fine-tuning (eligible)": (len(SHARES) + 1, "^")}
+    LORA = [("0.01", "LoRA (1%)"), ("1 block", "LoRA (4.2%)")] if (lora or lora_bench) else []
+    FULL = [("Full fine-tuning (eligible)", "Full (linear)"), ("Full fine-tuning (all)", "Full (all)")]
     for ax, col, lab in zip(axes[:2], ["peak_mem_gb", "train_time_s"], ["Peak GPU memory (GiB)", "Training time (s)"]):
+        lora_cols = LORA if (col == "peak_mem_gb" or lora_bench) else []
+        x_lora = {tgt: len(SHARES) + k for k, (tgt, _) in enumerate(lora_cols)}
+        x_full = {meth: len(SHARES) + len(lora_cols) + k for k, (meth, _) in enumerate(FULL)}
         for j, t in enumerate(TASKS):
             off, c = (j - 1) * 0.12, COLOR[t]
             xs, ys, lo, hi = [], [], [], []
@@ -285,29 +301,36 @@ def fig_efficiency(bench, tokens):
                     m = st.mean(v)
                     xs.append(pos[s] + off), ys.append(m), lo.append(m - min(v)), hi.append(max(v) - m)
             ax.errorbar(xs, ys, yerr=[lo, hi], fmt="o-", color=c, capsize=2, elinewidth=0.8, label=SHORT[t])
-            for meth, (x, mk) in FULL.items():
+            for (tgt, lab_), x in zip(lora_cols, x_lora.values()):
+                if lora_bench:
+                    v = [float(r[col]) for r in lora_bench if r["task"] == t and r["method"] == lab_ and r[col] != ""]
+                else:
+                    v = [float(r[col]) for r in lora if r["task"] == t and r["target"] == tgt and r[col] != ""
+                         and str(r["context"]) == BENCH_CTX[t]]
+                if v:
+                    m = st.mean(v)
+                    ax.errorbar([x + off], [m], yerr=[[m - min(v)], [max(v) - m]], fmt="o", color=c, capsize=2, elinewidth=0.8)
+            for meth, x in x_full.items():
                 rs = [r for r in bench if r["task"] == t and r["method"] == meth]
                 if rs and rs[0]["oom"] == "False":
                     v = [float(r[col]) for r in rs]
                     m = st.mean(v)
-                    ax.errorbar([x + off], [m], yerr=[[m - min(v)], [max(v) - m]], fmt=mk, color=c, ms=4, capsize=2, elinewidth=0.8)
-                elif rs and col == "peak_mem_gb" and (t, meth) in b80:  # did not fit in 40 GB; measured on 80 GB
-                    m80 = float(b80[(t, meth)]["peak_mem_gb"])
-                    ax.plot([x + off], [m80], mk, color=c, ms=4, mfc="white", mew=1.0)
-                elif rs and col == "peak_mem_gb":  # did not fit on the 40 GB GPU
+                    ax.errorbar([x + off], [m], yerr=[[m - min(v)], [max(v) - m]], fmt="o", color=c, capsize=2, elinewidth=0.8)
+                elif (t, meth) in b80 and b80[(t, meth)][col] != "":  # did not fit in 40 GB; measured on 80 GB
+                    ax.plot([x + off], [float(b80[(t, meth)][col])], "o", color=c, mfc="white", mew=1.0)
+                elif rs and col == "peak_mem_gb":  # did not fit on the 40 GB GPU and no 80 GB measurement
                     ax.plot([x + off], [GPU_GB], "x", color=c, ms=6, mew=1.5)
-        ax.set_xticks(list(range(len(SHARES))) + [v[0] for v in FULL.values()],
-                      [share_label(s) for s in SHARES] + ["Full (all)", "Full (linear)"],
+        ax.set_xticks(list(range(len(SHARES))) + list(x_lora.values()) + list(x_full.values()),
+                      [share_label(s) for s in SHARES] + [l for _, l in lora_cols] + [l for _, l in FULL],
                       rotation=45, ha="right", rotation_mode="anchor")
-        ax.axvline(len(SHARES) - 0.5, color="0.75", ls=":", lw=0.7)  # shares | full fine-tuning
+        ax.axvline(len(SHARES) - 0.5, color="0.75", ls=":", lw=0.7)  # shares | LoRA or full fine-tuning
+        if lora_cols:
+            ax.axvline(len(SHARES) + len(lora_cols) - 0.5, color="0.75", ls=":", lw=0.7)  # LoRA | full fine-tuning
         ax.set_xlabel("Share of weights trained")
         ax.set_title(lab)
         if col == "peak_mem_gb":
             ax.axhline(GPU_GB, color="0.6", ls="--", lw=0.7)
             ax.text(-0.3, GPU_GB + 0.8, "40 GB GPU", fontsize=6, color="0.4")
-            if b80:
-                ax.annotate("open: 80 GB GPU", (FULL["Full fine-tuning (eligible)"][0] + 0.12, GPU_GB), xytext=(-6, 3),
-                            textcoords="offset points", ha="right", va="bottom", fontsize=5.5, color=COLOR[TASKS[2]])
             ax.set_ylim(0, 45)
         else:
             ax.set_ylim(0, None)
@@ -324,18 +347,17 @@ def fig_efficiency(bench, tokens):
     from matplotlib.patches import Patch
     ax.legend_handles = [Patch(facecolor="0.55", edgecolor="black", lw=0.4, label="With context (teacher)"),
                          Patch(facecolor="white", edgecolor="0.3", hatch="////", label="Without context (student)")]
-    axes[0].plot([], [], "s", color="0.4", ls="none", label="Full fine-tuning, all weights")
-    axes[0].plot([], [], "^", color="0.4", ls="none", label="Full fine-tuning, linear layers only")
     fig.tight_layout(w_pad=0.8)
     h0, l0 = axes[0].get_legend_handles_labels()
     h2, l2 = ax.legend_handles, [h.get_label() for h in ax.legend_handles]
-    # column-major fill: tasks | full fine-tuning markers | token bars
+    # column-major fill: tasks | filled/open marker meaning | token bars
     from matplotlib.lines import Line2D
     blank = Line2D([], [], ls="none")
+    gpu = [Line2D([], [], marker="o", ls="none", color="0.4"), Line2D([], [], marker="o", ls="none", color="0.4", mfc="white")]
     task_i = [l0.index(SHORT[t]) for t in TASKS]
-    full_i = [i for i in range(len(l0)) if i not in task_i]
-    hs = [h0[i] for i in task_i] + [h0[i] for i in full_i] + [blank] + h2 + [blank]
-    ls_ = [l0[i] for i in task_i] + [l0[i] for i in full_i] + [""] + l2 + [""]
+    hs = [h0[i] for i in task_i] + gpu + [blank] + h2 + [blank]
+    ls_ = ([l0[i] for i in task_i] + ["Filled marker: measured on 40 GB GPU", "Open marker: measured on 80 GB GPU", ""]
+           + l2 + [""])
     fig.legend(hs, ls_, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.0),
                columnspacing=1.2, handletextpad=0.5)
     save(fig, "f5_efficiency")
@@ -590,7 +612,8 @@ if __name__ == "__main__":
     fig_recovery(p1, gran, lora)
     fig_forgetting(p1, mathrows, gran, lora)
     bench = load("cost_bench.csv")
-    fig_efficiency(bench, load("inference_tokens.csv"))
+    fig_efficiency(bench, load("inference_tokens.csv"), lora,
+                   load("cost_bench_lora.csv") if (DATA / "cost_bench_lora.csv").exists() else None)
     fig_granularity(gran, lora)
     fig_boxplots(p1)
     fig_loss(p1, curves, load("val_curves.csv") if (DATA / "val_curves.csv").exists() else None)
