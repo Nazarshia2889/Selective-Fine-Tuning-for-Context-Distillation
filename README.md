@@ -120,9 +120,9 @@ used for top-gradient selection. The paper kept `knowledge` 0, 1, 2; `arbitrary_
 
 `prep` runs while your terminal stays connected. Every later stage reads `data/kept.json`.
 
-> **TODO (Arshia):** Was the paper's prep a single `--stage prep` run? Did any repair stage
-> (`rebaseline`, `reeval`, `rescore_mmlu`) change numbers that appear in the paper, or were those fixes
-> for problems the current code no longer has? If any step is still needed, add it here.
+`prep` runs the five steps in order; each can also be run on its own (`--stage data`, `teacher`, `filter`,
+`mmlu`, `score`). `--stage rebaseline` recomputes the no-context and teacher baselines of the kept contexts,
+needed only if you change the Python environment after `prep`.
 
 ### 2. Phase 1: sparsity
 
@@ -144,7 +144,7 @@ SFCD_GPU=A100-80GB modal run modal_app.py --stage full_grid --tasks math_methods
 Full fine-tuning on the math task runs out of memory on a 40 GB GPU (long answers). Those 3 runs fail
 in the `granularity` stage. Run them again on an 80 GB GPU with the second command.
 
-> **TODO (Arshia):** Confirm that math full fine-tuning was the only setting that needed the 80 GB GPU.
+This is the only training setting that needs the 80 GB GPU.
 
 ### 4. Change sizes and the first export
 
@@ -162,8 +162,7 @@ The export skips tables whose inputs don't exist yet. At this point it writes `p
 `random` and `cost_bench` read the picked learning rates from your `results/paper/phase1_runs.csv`.
 `lora` only needs `configs/sweep.yaml`.
 
-> **TODO (Arshia):** Confirm that the paper's `random` and `cost_bench` runs used a `phase1_runs.csv`
-> exported after phase 1 had finished, in this order.
+Run them only after phase 1 has finished and been exported, as in the paper.
 
 ```bash
 modal run --detach modal_app.py --stage random --spawn   # 42 runs
@@ -189,9 +188,8 @@ modal run --detach modal_app.py --stage math_bench_students --run-ids "$P1"
 modal run --detach modal_app.py --stage math_bench_each_granularity --run-ids "$G"
 ```
 
-> **TODO (Arshia):** Replace these with the commands actually used for the paper, if they differ.
-> 2 of the 15 phase-2 math runs in `results/paper/gran_runs.csv` have no MATH score. Which ones, and is
-> that deliberate? If they should be skipped, say so here.
+Full fine-tuning on math was MATH-checked only at its picked learning rate (1e-6), so its other two runs
+have no MATH score in `gran_runs.csv`; every other math student has one.
 
 ### 7. Final export and figures
 
@@ -204,12 +202,51 @@ LoRA results go to `results/paper/lora_runs.csv` (plotted in `f2`, `f3`, `f4` an
 `f10`/`f11`). If the LoRA stage ran on a separate volume, export it on its own:
 `SFCD_VOLUME=<volume> python scripts/export_results.py --lora-only` writes only `lora_runs.csv`.
 
-### Other analyses
+### 8. Analyses in the appendix and Table 3
 
-> **TODO (Arshia):** `modal_app.py` has further stages that this README doesn't cover: the task probes
-> (`probe`, `probe_method`, `probe_math_methods`, used to choose the tasks and the math context), the
-> MATH decoding check (`math_bench`, `decoding_check`), `overlap` and `mmlu_check`. List any whose
-> results appear in the paper (e.g. in an appendix), with their commands, and delete this note.
+```bash
+# Validation-loss curves (Fig. 9): reruns the 1% and 4.2% phase-1 runs at their picked lr, logging the val loss
+modal run --detach modal_app.py --stage val_curve --spawn          # 14 runs; teacher val answers first
+PYTHONPATH=. python scripts/export_results.py --val-curves         # -> results/paper/val_curves.csv
+
+# Math memory on an 80 GB GPU (starred rows of Table 3)
+SFCD_GPU=A100-80GB modal run --detach modal_app.py --stage cost_bench_math80
+
+# MMLU letter vs option-text scoring (Appendix E)
+modal run --detach modal_app.py --stage mmlu_check --spawn
+
+# MATH protocol: untrained model, and greedy vs sampled decoding (Appendix D)
+modal run --detach modal_app.py --stage math_bench
+modal run --detach modal_app.py --stage decoding_check
+
+# How the math task was chosen: teacher with vs without context for each candidate problem type
+modal run --detach modal_app.py --stage probe_math_methods
+```
+
+By default `mmlu_check` scores six students from an early version of the protocol (`MMLU_CHECK_RUNS` in
+`modal_app.py`), which only exist on the paper's volume; on your own volume, pass `--run-ids` with any of
+your students.
+
+## Where each figure and table comes from
+
+`scripts/make_figures.py` builds all of them from the committed CSVs in `results/paper/`.
+
+| Paper | File | Function | CSVs | Stages behind the CSVs |
+|---|---|---|---|---|
+| Fig. 1 (accuracy vs share) | `f3_accuracy_by_share.pdf` | `fig_recovery` | phase1, gran, lora | sparsity, pilot, granularity, lora |
+| Fig. 2 (lr, change size, forgetting) | `f2_lr_change_forgetting.pdf` | `fig_lr_change_forgetting` | phase1, lora | + delta_norms, delta_norms_lora |
+| Fig. 3 (MMLU and MATH) | `f4_forgetting_by_share.pdf` | `fig_forgetting` | phase1, math_general, gran, lora | + math_bench* |
+| Fig. 4, Table 3 (efficiency) | `f5_efficiency.pdf`, `t3_efficiency.tex` | `fig_efficiency`, `table_efficiency` | cost_bench, inference_tokens | cost_bench, cost_bench_math80 |
+| Fig. 5 (granularity) | `f6_granularity.pdf` | `fig_granularity` | gran, lora | granularity, lora, math_bench_each_* |
+| Fig. 6 (random vs top-gradient) | `f9_random_vs_topgradient.pdf` | `fig_random` | phase1, random | random |
+| Figs. 7–8 (every lr, appendix) | `f7_every_lr_*.pdf` | `fig_boxplots` | phase1 | sparsity |
+| Fig. 9 (training and val loss) | `f8_training_loss.pdf` | `fig_loss` | loss_curves, val_curves | sparsity, val_curve |
+| Table 1 (tasks) | `t1_tasks.tex` | `table_tasks` | phase1 | prep |
+| Appendix table (picked runs) | `t_picked_runs.tex` | `table_picked` | phase1 | sparsity |
+
+`inference_tokens.csv` is computed locally from the contexts (needs `torch` and `transformers`).
+`f10`/`f11` are standalone LoRA figures not used in the paper. `cost_runs.csv` (time, memory and storage of
+every run) is not plotted but is the source of the per-run storage sizes quoted in the text.
 
 ## Reproducibility
 
@@ -220,10 +257,11 @@ LoRA results go to `results/paper/lora_runs.csv` (plotted in `f2`, `f3`, `f4` an
   identical numbers.
 - **Kept contexts:** if your teacher filter keeps different contexts than the paper's, every stage and
   the export follow your `data/kept.json`.
-- **Cost:** a training run takes a few minutes on an A100-40GB, roughly $0.10–0.30 per run on Modal.
-
-> **TODO (Arshia):** Replace the cost line with the actual cost and wall-clock time of each stage
-> (prep, pilot, phase 1, phase 2, random, cost benchmark, MATH check), and the total.
+- **Cost:** a training run takes about a minute on an A100-40GB, roughly $0.10 per run on Modal with
+  container start-up. The paper trained 367 models.
+- **LoRA results volume:** the paper's LoRA runs were made on a separate volume (`sfcd-lora`, a copy of the
+  kept contexts and baselines). Its results, deltas and MATH checks live there, so export it with
+  `SFCD_VOLUME=sfcd-lora python scripts/export_results.py --lora-only`.
 
 ## Tests
 
