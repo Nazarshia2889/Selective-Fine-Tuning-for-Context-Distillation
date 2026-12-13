@@ -257,8 +257,7 @@ every run) is not plotted but is the source of the per-run storage sizes quoted 
   identical numbers.
 - **Kept contexts:** if your teacher filter keeps different contexts than the paper's, every stage and
   the export follow your `data/kept.json`.
-- **Cost:** a training run takes about a minute on an A100-40GB, roughly $0.10 per run on Modal with
-  container start-up. The paper trained 367 models.
+- **Compute:** a training run takes about a minute on an A100-40GB. The paper trained 367 models.
 - **LoRA results volume:** the paper's LoRA runs were made on a separate volume (`sfcd-lora`, a copy of the
   kept contexts and baselines). Its results, deltas and MATH checks live there, so export it with
   `SFCD_VOLUME=sfcd-lora python scripts/export_results.py --lora-only`.
