@@ -198,8 +198,7 @@ python scripts/export_results.py
 PYTHONPATH=. python scripts/make_figures.py
 ```
 
-LoRA results go to `results/paper/lora_runs.csv` (plotted in `f2`, `f3`, `f4` and `f6`, plus standalone
-`f10`/`f11`). If the LoRA stage ran on a separate volume, export it on its own:
+LoRA results go to `results/paper/lora_runs.csv` (plotted in `f2`, `f3`, `f4` and `f6`). If the LoRA stage ran on a separate volume, export it on its own:
 `SFCD_VOLUME=<volume> python scripts/export_results.py --lora-only` writes only `lora_runs.csv`.
 
 ### 8. Analyses in the appendix and Table 3
@@ -245,7 +244,7 @@ your students.
 | Appendix table (picked runs) | `t_picked_runs.tex` | `table_picked` | phase1 | sparsity |
 
 `inference_tokens.csv` is computed locally from the contexts (needs `torch` and `transformers`).
-`f10`/`f11` are standalone LoRA figures not used in the paper. `cost_runs.csv` (time, memory and storage of
+`cost_runs.csv` (time, memory and storage of
 every run) is not plotted but is the source of the per-run storage sizes quoted in the text.
 
 ## Reproducibility

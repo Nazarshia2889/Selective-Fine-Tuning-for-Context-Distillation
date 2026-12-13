@@ -8,8 +8,7 @@ tasks: [arbitrary_labels, knowledge, math_methods]
 # values. The lr is chosen per (task, budget) by the one-SE rule with a teacher cap on validation
 # accuracy (sfcd/analysis/select_rule.py); MMLU forgetting is reported, not used for selection.
 sparsity:
-  # Lean ladder (10x steps). 0.03%, 0.3%, 2%, 8.3% and 16.7% can be added later where curves bend
-  # (same lr grids: 0.03% -> band of 0.01%, 0.3% -> 0.1%, 2% -> 1%, 2/4 blocks -> 1 block).
+  # Shares in 10x steps (1% to 4.2% is the last step).
   bands:
     - {fractions: [0.000001, 0.00001], lrs: [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]}   # 0.0001%, 0.001%
     - {fractions: [0.0001],            lrs: [3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2]}   # 0.01%

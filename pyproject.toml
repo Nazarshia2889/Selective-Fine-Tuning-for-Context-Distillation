@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "Selective fine-tuning for context distillation: weight sparsity and granularity experiments"
 requires-python = ">=3.10"
 dependencies = [
-    "torch>=2.4",
-    "transformers>=4.57",
+    "torch==2.9.1",          # same as the Modal image (modal_app.py) and every paper run
+    "transformers==5.24.0",
     "accelerate",
     "datasets",
     "safetensors",
