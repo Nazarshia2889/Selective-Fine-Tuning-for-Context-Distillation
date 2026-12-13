@@ -5,6 +5,7 @@
 \usepackage{graphicx}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{float}
 \usepackage{xcolor}
 \usepackage[numbers,sort&compress]{natbib}
 % \usepackage[section]{placeins} % keep each figure/table inside its own section
@@ -45,7 +46,7 @@ In-context learning (ICL) lets a Large Language Model (LLM) pick up new knowledg
 
 In this work, we ask how \emph{few} existing weights must be tuned for CD to recover the performance of the teacher, the same model with the context in its prompt. If only a small share is needed, CD could become cheap enough to run for every new context. Specifically, we ask: (i) How small a share of weights, chosen by gradient magnitude, recovers ICL performance? (ii) Does that share depend on the task? (iii) What does CD cost in forgetting, and what controls it? (iv) Do structured selections, whole rows or transformer blocks that are simpler to store and apply, work as well as individual weights? (v) Does choosing weights by gradient magnitude beat choosing them at random?
 
-We study three ICL task types in Qwen3.5-0.8B: Knowledge Retrieval, Label Mapping, and Mathematical Reasoning. We hypothesized that what a context teaches is localized, so a small, gradient-chosen share of weights should be enough, while a random share of the same size should not. We also expected that changing fewer weights would cause less forgetting. The first hypothesis held: tuning 0.1\% of weights recovers nearly all of the teacher's accuracy on Knowledge Retrieval and Label Mapping, 498 weights (0.0001\%) already match the teacher on Mathematical Reasoning, and random weights learn almost nothing at 0.01\% and below. The second held only in part: forgetting tracks the size of the update, which is set by the learning rate, more than the number of weights changed. Our contributions are:
+We study three ICL task types in Qwen3.5-0.8B: Knowledge Retrieval, Label Mapping, and Mathematical Reasoning. We hypothesized that what a context teaches is localized, so a small, gradient-chosen share of weights should be enough, while a random share of the same size should not. We also expected that changing fewer weights would cause less forgetting. The first hypothesis held: tuning 0.1\% of weights recovers nearly all of the teacher's accuracy on Knowledge Retrieval and Label Mapping, 498 weights (0.0001\%) already match the teacher on Mathematical Reasoning, and random weights learn almost nothing at 0.01\% and below on the first two tasks, although on Mathematical Reasoning they match the teacher from 0.01\% upward. The second held only in part: forgetting tracks the size of the update, which is set by the learning rate, more than the number of weights changed. Our contributions are:
 
 \begin{itemize}
     \item \textbf{Sparsity sweep:} Evaluate selective CD across six orders of magnitude of updated weights ($0.0001\%$--$4.2\%$) on three ICL task types, and find that a tiny share recovers ICL performance (Section~\ref{sec:res-acc}).
@@ -81,7 +82,7 @@ Later work improves the CD objective. On-Policy Context Distillation (OPCD) \cit
 
 \subsection{Parameter-efficient and sparse fine-tuning}
 
-Parameter-efficient fine-tuning (PEFT) adapts pretrained models by updating a small subset of parameters, either through added modules such as Adapters \citep{houlsby2019parameter}, low-rank updates such as LoRA \citep{hu2022lora}, or bias-only tuning, like BitFit~\citep{zaken2022bitfit}. Alternatively, sparse fine-tuning updates a sparse subset of existing weights with no inference overhead, using $L_0$-regularized diff pruning \citep{guo2021diffpruning}, fixed Fisher-information masks \citep{sung2021fish}, lottery-ticket subnetworks \citep{ansell2022composable}, or memory-efficient sparse delta tracking for LLMs \citep{ansell2024spiel}. SpIEL \citep{ansell2024spiel} scales sparse fine-tuning to LLaMA~2 models with 7B and 13B parameters: it stores only the indices and values of the changed weights, and repeatedly updates them, prunes the smallest changes, and regrows new indices during training. It often outperforms LoRA at comparable run time. Because SpIEL changes which weights are trained as training proceeds, it does not show how many weights a task needs; we fix the set before training so that the share is controlled exactly. Closest to our selection rule, FISH masks \citep{sung2021fish} pick the weights with the largest Fisher information, estimated from squared gradients, and keep this mask fixed during training. We likewise fix a mask chosen once from gradients, but score weights by gradient magnitude on the CD loss of each context, sweep the share over six orders of magnitude, and compare individual weights with structured selections (whole rows and transformer blocks), which sit between sparse methods and structured ones such as BitFit and LoRA.
+Parameter-efficient fine-tuning (PEFT) adapts pretrained models by updating a small subset of parameters, either through added modules such as Adapters \citep{houlsby2019parameter}, low-rank updates such as LoRA \citep{hu2022lora}, or bias-only tuning, like BitFit~\citep{zaken2022bitfit}. Sparse fine-tuning instead updates a subset of the existing weights and adds no inference overhead, for example with fixed Fisher-information masks \citep{sung2021fish} or, at LLM scale, SpIEL \citep{ansell2024spiel}. SpIEL scales sparse fine-tuning to LLaMA~2 models with 7B and 13B parameters: it stores only the indices and values of the changed weights, and repeatedly updates them, prunes the smallest changes, and regrows new indices during training. It often outperforms LoRA at comparable run time. Because SpIEL changes which weights are trained as training proceeds, it does not show how many weights a task needs; we fix the set before training so that the share is controlled exactly. Closest to our selection rule, FISH masks \citep{sung2021fish} pick the weights with the largest Fisher information, estimated from squared gradients, and keep this mask fixed during training. We likewise fix a mask chosen once from gradients, but score weights by gradient magnitude on the CD loss of each context, sweep the share over six orders of magnitude, and compare individual weights with structured selections (whole rows and transformer blocks), which sit between sparse methods and structured ones such as BitFit and LoRA.
 
 Doc-to-LoRA \citep{charakorn2026doctolora} instead amortizes CD: a hypernetwork, meta-trained across many documents, reads a new document once and generates a LoRA adapter for it in a single forward pass, so later queries no longer need the document in the prompt. It reports higher accuracy than standard CD at lower update latency and memory, and handles documents more than $4\times$ longer than the base model's context window by composing adapters for chunks. This requires substantial meta-training and a hypernetwork tied to one base model, and its adapters still change every weight once merged. We instead study direct per-context distillation without meta-training, ask how few existing weights must change, and compare sparse updates with LoRA and full fine-tuning on both recovery and forgetting.
 
@@ -264,7 +265,7 @@ the results generalize to other models and contexts, or how sensitive they are t
 \subsection{In-context performance is recovered with a tiny share of weights}
 \label{sec:res-acc}
 
-We find that updating a tiny percentage of weights during fine-tuning for CD can recover ICL performance across all three task-types. In both Knowledge Retrieval and Label Mapping, tuning 0.1\% of weights almost fully recovers ICL performance. In Mathematical Reasoning, updating 0.0001\% of weights, already matches the teacher performance (Figure~\ref{fig:acc}).
+We find that updating a tiny percentage of weights during fine-tuning for CD can recover ICL performance across all three task-types. In both Knowledge Retrieval and Label Mapping, tuning 0.1\% of weights almost fully recovers ICL performance. In Mathematical Reasoning, updating 0.0001\% of weights already matches the teacher performance (Figure~\ref{fig:acc}). Its training answers are worked solutions (about 366 tokens each, against 2--4 for the other tasks), so each context gives about 100$\times$ more training tokens. This may be why so few weights suffice, although these weights may also mainly learn the answer format rather than the reasoning; we leave this to future work. % DRAFT (edit)
 
 \begin{figure}[t]
   \centering
@@ -302,14 +303,15 @@ Knowledge Retrieval students score 26--27\% on MMLU at 0.01\% and below and at 1
 \label{sec:res-cost}
 
 Training memory at 4.2\% is about half that of full fine-tuning on Knowledge Retrieval and Label Mapping (6.2 vs 14.4 GiB and 8.8 vs 16.9 GiB). On Mathematical Reasoning, whose long worked solutions make activations dominate, the saving is smaller: 26.6 GiB at 4.2\% against 35.9 GiB for full fine-tuning (74\%). Full fine-tuning did not fit on the 40 GB GPU (39.4 GiB usable), even when restricted to the linear layers, while every share fit; we measured it on an 80 GB GPU instead (Table~\ref{tab:cost}). % DRAFT (edit)
- Training time does not improve: every setting takes about one minute. At inference, students read $14\times$ fewer input tokens per query for Knowledge Retrieval and Mathematical Reasoning, and $25\times$ fewer for Label Mapping.
+ Training time does not improve: every share takes about one minute. LoRA with the same number of trained parameters uses about the same memory as sparse selection (6.0 vs 6.2 GiB on Knowledge Retrieval at 4.2\%) but trains about 1.3$\times$ slower (83 vs 61 s). % DRAFT (edit)
+At inference, students read $14\times$ fewer input tokens per query for Knowledge Retrieval and Mathematical Reasoning, and $25\times$ fewer for Label Mapping.
 
 %\todo{At inference the student reads 14--25$\times$ fewer input tokens per query; training memory is
 %about half of full fine-tuning; training time pending a controlled benchmark; full fine-tuning on Mathematical Reasoning ran out of memory on the 40 GB GPU. Memory and time barely change with the share.}
 \begin{figure}[t]
   \centering
   \includegraphics[width=0.9\linewidth]{figures/f5_efficiency.pdf}
-  \caption{Cost of training and inference. Left: peak training memory in GiB (dashed: 40 GB GPU; open markers: full fine-tuning on Mathematical Reasoning, measured on an 80 GB GPU). Middle: training time, mean of 3 repeats on one A100 (bars: fastest and slowest repeat). Squares and triangles: full fine-tuning of all weights and of the linear layers only. Right: input tokens per query with the context (teacher) and without it (student).}
+  \caption{Cost of training and inference. Left: peak training memory in GiB (dashed: 40 GB GPU). Middle: training time (bars: fastest and slowest repeat). Each share, LoRA with the same number of trained parameters (1\% and 4.2\%), and full fine-tuning of the linear layers and of all weights are measured as the mean of 3 repeats on one 40 GB A100 (filled markers); full fine-tuning on Mathematical Reasoning did not fit and was measured once on an 80 GB A100 (open markers). Right: input tokens per query with the context (teacher) and without it (student).}
   \label{fig:cost}
 \end{figure}
 
@@ -329,7 +331,7 @@ We find that at 4.2\%, updating individual weights and rows perform similarly ac
 \label{sec:res-sel}
 
 % DRAFT (edit): random selection results
-Choosing weights by gradient magnitude matters most when few weights are trained (Figure~\ref{fig:random}). At 0.01\% and below, randomly chosen weights learn almost nothing on Knowledge Retrieval and Label Mapping, and stay at the untrained level on Mathematical Reasoning, while top-gradient weights already recover most of the teacher's performance (for example 57\% vs 1\% on Knowledge Retrieval at 0.01\%). The gap closes at about 1\%, where random selection reaches 99\% on Knowledge Retrieval and 45\% on Label Mapping. Random selection also stays at or above the untrained model on MMLU, partly because it changes the model less at small shares. Because random selection used the learning rates chosen for top-gradient selection, it may do better with its own learning rates.
+Choosing weights by gradient magnitude matters most when few weights are trained (Figure~\ref{fig:random}). At 0.01\% and below, randomly chosen weights learn almost nothing on Knowledge Retrieval and Label Mapping, while top-gradient weights already recover most of the teacher's performance (for example 57\% vs 1\% on Knowledge Retrieval at 0.01\%). On Mathematical Reasoning, random selection stays at the untrained level at 0.001\% and below, but reaches 94\% at 0.01\% and matches or exceeds the teacher at every larger share, so gradient selection matters there only at the smallest shares. The gap closes at about 1\%, where random selection reaches 99\% on Knowledge Retrieval and 45\% on Label Mapping. Random selection also stays at or above the untrained model on MMLU, partly because it changes the model less at small shares. Because random selection used the learning rates chosen for top-gradient selection, it may do better with its own learning rates.
 
 \begin{figure}[t]
 \centering
@@ -348,18 +350,16 @@ The methods differ in forgetting. LoRA and full fine-tuning stay within one poin
 % =====================================================================================================
 \section{Discussion and limitations}
 \label{sec:discussion}
-Our results suggest that context distillation can recover much of the teacher's performance by updating a small fraction of weights. However, updating fewer weights does not prevent forgetting by itself. The learning rate is also important, and the fraction of weights needed also varies across the tasks we study.
-
 These findings are limited to one 0.8B model and one random seed per setting. Our experiments for Mathematical Reasoning use only one context, teaching the digit-sum method for remainders modulo 9, so its results do not establish that other reasoning skills are equally easy to distill. Our forgetting measures also cover only a small part of the model's abilities. In particular, the untrained model scores about six percentage points above chance on MMLU with option-text scoring, leaving little room to measure further degradation. Staying close to this baseline does not establish that the model's broader abilities are preserved.
 
 The comparisons also have practical limits. We search different learning-rate ranges at different parameter shares, so the results reflect both the number of weights updated and the rates we tried. They do not establish the best performance achievable at each share. % DRAFT (edit)
-Random selection was trained at the learning rates chosen for top-gradient selection, so part of its gap at small shares may come from untuned learning rates. Our LoRA comparison covers two budgets (1\% and 4.2\%), and LoRA cannot be made as small as our smallest shares without removing it from whole layers. Finally, our comparison with LoRA suggests that the number of trained parameters is not what limits forgetting: LoRA and full fine-tuning change every weight yet forget less than sparse updates of the same magnitude, so sparsity should be motivated by training memory and by knowing exactly which weights changed, rather than by preserving prior abilities. % DRAFT (edit)
+Our LoRA comparison covers two budgets (1\% and 4.2\%), and LoRA cannot be made as small as our smallest shares without removing it from whole layers. Finally, our comparison with LoRA suggests that the number of trained parameters is not what limits forgetting: LoRA and full fine-tuning change every weight yet forget less than sparse updates of the same magnitude, so the case for sparsity is not preserving prior abilities or saving training memory, where LoRA does as well. Instead, sparse selection shows exactly which weights carry what a context teaches, and how few are needed. This could inform targeted weight edits in the future, such as updating a model's knowledge by changing only the weights a new context needs. % DRAFT (edit)
 
 \section{Conclusion}
 \label{sec:conclusion}
 %\todo{Two or three sentences.}
 
-Our experiments show that context distillation can recover much of the teacher's performance while updating only a small fraction of the model's weights. We also observe that learning rate strongly affects forgetting, so reducing the number of updated weights alone is not enough to preserve prior abilities. These results support selective fine-tuning as potentially a more practical approach to context distillation.
+Our experiments show that context distillation can recover much of the teacher's performance while updating only a small fraction of the model's weights. We also observe that learning rate strongly affects forgetting, so reducing the number of updated weights alone is not enough to preserve prior abilities. These results support selective fine-tuning as potentially a more practical approach to context distillation. While LoRA with the same number of trained parameters recovers the same accuracy and uses a similar amount of memory, our approach shows which weights and how few are needed to distill context.
 
 % =====================================================================================================
 \small
@@ -401,14 +401,14 @@ sees the full context before the query, but the student sees only the query.
 
 \section{Every learning rate per context}
 \label{app:everylr}
-\begin{figure}[h]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/f7_every_lr_knowledge.pdf}
   \includegraphics[width=\linewidth]{figures/f7_every_lr_arbitrary.pdf}
   \caption{Sensitivity to learning rate for each context and fraction of weights trained. Gray dots show individual runs; colored dots mark the chosen learning rate. Boxes show the median and middle 50\%; whiskers use the 1.5-IQR rule.}
   \label{fig:box}
 \end{figure}
-\begin{figure}[h]
+\begin{figure}[H]
   \centering
   \includegraphics[width=0.5\linewidth]{figures/f7_every_lr_math.pdf}
   \caption{Learning-rate sensitivity for Mathematical Reasoning, measured by task accuracy, MMLU, and MATH. Plot conventions follow Figure~\ref{fig:box}.}
@@ -421,10 +421,10 @@ sees the full context before the query, but the student sees only the query.
 
 \section{Training curves}
 \label{app:curves}
-\begin{figure}[h]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/f8_training_loss.pdf}
-  \caption{Top: training loss for each fraction of weights, using learning rates chosen on validation data. Curves average contexts; math uses one context. Bottom: the 1\% and 4.2\% runs repeated with the validation loss (on the teacher's answers to the validation questions) measured every 8 steps; training loss is averaged over the 8 preceding steps. Validation loss stops falling during the third epoch and does not rise, so training has converged without overfitting. The repeated runs match the originals up to GPU nondeterminism (test accuracy within 4 points, MMLU within 2.4). Log scales. % DRAFT (edit)
+  \caption{Top: training loss for each fraction of weights, using learning rates chosen on validation data. Curves average contexts; math uses one context. Bottom: two representative shares (1\% and 4.2\%, the budgets compared with LoRA and full fine-tuning), rerun with the validation loss (on the teacher's answers to the validation questions) measured every 8 steps; training loss is averaged over the 8 preceding steps. Validation loss stops falling during the third epoch and does not rise, so training has converged without overfitting. The repeated runs match the originals up to GPU nondeterminism (test accuracy within 4 points, MMLU within 2.4). Log scales. % DRAFT (edit)
 }
 \end{figure}
 
@@ -445,7 +445,7 @@ A pilot on one Knowledge Retrieval context, at shares of 0.01\% and 2\% with six
 \begin{table}[h]
   \centering\small
   \input{tables/t3_efficiency}
-  \caption{Training memory and time at the 4.2\% budget and for full fine-tuning (mean of 3 repeats on a 40 GB A100). Memory is the peak allocated by PyTorch.
+  \caption{Training memory and time at the 4.2\% budget and for full fine-tuning (mean of 3 repeats on a 40 GB A100). Memory is the peak allocated by PyTorch. LoRA was benchmarked separately in the same way (Figure~\ref{fig:cost}).
   %$^*$Did not fit on the 40 GB GPU (39.4 GiB usable); measured once on an 80 GB GPU.
   }
   \label{tab:cost}
@@ -456,7 +456,10 @@ All runs used one A100-40GB GPU each on Modal, except full fine-tuning on Mathem
 in 40 GB and ran on an A100-80GB. We trained 367 models: 178 for the share sweep, 56 with rows or blocks,
 21 with full fine-tuning, 42 with random selection, 56 with LoRA, and 14 repeats that log the validation loss
 (Appendix~\ref{app:curves}). A training run takes about one minute on average. The memory and time benchmark
-(Table~\ref{tab:cost}) retrains each setting four times (one discarded warm-up run) and is not counted above.
+(Table~\ref{tab:cost}) retrains each setting four times (one discarded warm-up run) and is not counted above. All compute, including exploratory runs, was covered by Modal's monthly free credits pooled across the four team members.
+
+\section{Acknowledgments}
+We thank Matteo Guarrera for his early feedback on our project, Professor Ranade and the course staff for teaching the material this project builds on, our peers for their reviews, and Modal for compute credits.
 
 \section{Use of AI tools}
 \label{app:ai}
@@ -464,7 +467,7 @@ in 40 GB and ran on an A100-80GB. We trained 367 models: 178 for the share sweep
 % Suggested structure (edit or replace):
 \textbf{Tools.} We used Claude Code and Codex to write code for experiments and generate graphs and diagrams from experiment data. We used Claude and ChatGPT for help in finding relevant papers while we were coming up with our project idea. We also used Yash Thapilal's LLM skill that was posted on an EdStem Discussion page for reviewing our project report \texttt{182-clear-research-paper}.
 
-\textbf{Code.} Coding assistants were used for implementation of the training and evaluation pipeline, a launcher to run the pipeline on Modal, figure and table scripts, and the analysis statistics (correlations, standard errors). Assistants were also used to write scripts for retrieving and generating task type data (e.g. synthetic data of fictional people and places for the Knowledge Retrieval task type). Team members designed all experiments (sparsity sweep, MMLU and MATH forgetting, efficiency analysis, granularity comparison, gradient-selected versus random-selected weights) and decided algorithms (SFT loss, gradient-based weight selection, recovery). Claude first suggested measuring forgetting by scoring the probability of the option text, which we used in the final paper (see Appendix~\ref{app:mmlu}).
+\textbf{Code.} Coding assistants were used for implementation of the training and evaluation pipeline, a launcher to run the pipeline on Modal, figure and table scripts, the analysis statistics (correlations, standard errors), and the repository README, which we checked against the code and the commands we ran. Assistants were also used to write scripts for retrieving and generating task type data (e.g. synthetic data of fictional people and places for the Knowledge Retrieval task type). Team members designed all experiments (sparsity sweep, MMLU and MATH forgetting, efficiency analysis, granularity comparison, gradient-selected versus random-selected weights) and decided algorithms (SFT loss, gradient-based weight selection, recovery). Claude first suggested measuring forgetting by scoring the probability of the option text, which we used in the final paper (see Appendix~\ref{app:mmlu}).
 
 \textbf{Literature search.} Claude Opus 5.5 and GPT 6 Astra were used to supplement independent research on current literature for in-context learning, context distillation, sparse fine-tuning, and language model forgetting in the context of fine tuning. Team members included references throughout the paper that were relevant for motivating the project, design choices, and baselines.
 

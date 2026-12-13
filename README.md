@@ -170,6 +170,7 @@ Run them only after phase 1 has finished and been exported, as in the paper.
 modal run --detach modal_app.py --stage random --spawn   # 42 runs
 modal run --detach modal_app.py --stage lora --spawn     # 56 runs
 modal run --detach modal_app.py --stage cost_bench       # 3 containers, one per task
+modal run --detach modal_app.py --stage cost_bench_lora  # LoRA 1% and 4.2%, after the LoRA runs (picked lrs)
 modal run --detach modal_app.py --stage delta_norms_lora # after the LoRA runs finish
 ```
 
@@ -244,7 +245,7 @@ your students; each run is found in whichever stage produced it.
 | Fig. 1 (accuracy vs share) | `f3_accuracy_by_share.pdf` | `fig_recovery` | phase1, gran, lora | sparsity, pilot, granularity, lora |
 | Fig. 2 (lr, change size, forgetting) | `f2_lr_change_forgetting.pdf` | `fig_lr_change_forgetting` | phase1, lora | + delta_norms, delta_norms_lora |
 | Fig. 3 (MMLU and MATH) | `f4_forgetting_by_share.pdf` | `fig_forgetting` | phase1, math_general, gran, lora | + math_bench* |
-| Fig. 4, Table 5 (efficiency, Appendix F) | `f5_efficiency.pdf`, `t3_efficiency.tex` | `fig_efficiency`, `table_efficiency` | cost_bench, inference_tokens | cost_bench, cost_bench_math80 |
+| Fig. 4, Table 5 (efficiency, Appendix F) | `f5_efficiency.pdf`, `t3_efficiency.tex` | `fig_efficiency`, `table_efficiency` | cost_bench, cost_bench_lora, inference_tokens | cost_bench, cost_bench_lora, cost_bench_math80 |
 | Fig. 5 (granularity) | `f6_granularity.pdf` | `fig_granularity` | gran, lora | granularity, lora, math_bench_each_* |
 | Fig. 6 (random vs top-gradient) | `f9_random_vs_topgradient.pdf` | `fig_random` | phase1, random | random |
 | Figs. 7–8 (every lr, Appendix B) | `f7_every_lr_*.pdf` | `fig_boxplots` | phase1 | sparsity |
