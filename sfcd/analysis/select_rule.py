@@ -46,3 +46,15 @@ def picks(runs: list[dict], group_keys: tuple[str, ...]) -> dict[tuple, dict]:
     for s in summarize(runs, group_keys):
         by_group[tuple(s[k] for k in group_keys)].append(s)
     return {g: pick_lr(ss) for g, ss in by_group.items()}
+
+
+def grid_runs(p1: list[dict]) -> list[dict]:
+    """Phase-1 runs on the shared grid: drops (share, lr) settings that only some of a task's contexts ran,
+    i.e. the extra pilot runs on Knowledge context 0 (the 2% share and the extra lrs at 0.01%). Those runs
+    stay in the all-runs analyses (Fig. 2), but per-share figures and picks use only the shared grid."""
+    ctxs = defaultdict(set)
+    have = defaultdict(set)
+    for r in p1:
+        ctxs[r["task"]].add(r["context"])
+        have[(r["task"], r["fkey"], r["lr"])].add(r["context"])
+    return [r for r in p1 if have[(r["task"], r["fkey"], r["lr"])] == ctxs[r["task"]]]

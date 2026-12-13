@@ -17,7 +17,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from sfcd.analysis.select_rule import picks  # noqa: E402
+from sfcd.analysis.select_rule import grid_runs, picks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "results" / "paper"
@@ -86,18 +86,6 @@ def per_task_base(rows: list[dict]) -> dict:
         out[t] = {k: st.mean(float(c[col]) for c in cs) for k, col in
                   [("teacher", "icl_test"), ("untrained", "zero_shot_test"), ("guess", "trivial_test"), ("mmlu_base", "mmlu_base")]}
     return out
-
-
-def grid_runs(p1: list[dict]) -> list[dict]:
-    """Phase-1 runs on the shared grid: drops (share, lr) settings that only some of a task's contexts ran,
-    i.e. the extra pilot runs on Knowledge context 0 (the 2% share and the extra lrs at 0.01%). Those runs
-    stay in the all-runs analyses (Fig. 2), but per-share figures and picks use only the shared grid."""
-    ctxs = defaultdict(set)
-    have = defaultdict(set)
-    for r in p1:
-        ctxs[r["task"]].add(r["context"])
-        have[(r["task"], r["fkey"], r["lr"])].add(r["context"])
-    return [r for r in p1 if have[(r["task"], r["fkey"], r["lr"])] == ctxs[r["task"]]]
 
 
 def picked_stats(p1: list[dict]) -> dict:

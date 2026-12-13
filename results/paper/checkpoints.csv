@@ -1,0 +1,120 @@
+run_id,stage,task,context,granularity,share_pct,lr,student_test,mmlu,file
+44df89c5c2a3,granularity,Arbitrary labels,0,Blocks,4.3264,0.0003,0.51,0.218,deltas/granularity/44df89c5c2a3.safetensors
+e4f80d57cd1d,granularity,Arbitrary labels,2,Blocks,4.3264,0.0003,0.34,0.226,deltas/granularity/e4f80d57cd1d.safetensors
+db837aee9a8a,granularity,Arbitrary labels,3,Blocks,4.3264,0.0003,0.675,0.254,deltas/granularity/db837aee9a8a.safetensors
+3a37050eb637,granularity,Arbitrary labels,0,Full fine-tuning,151.1999,3e-06,0.475,0.314,deltas/granularity/3a37050eb637.safetensors
+aa9348e188f3,granularity,Arbitrary labels,2,Full fine-tuning,151.1999,3e-06,0.33,0.296,deltas/granularity/aa9348e188f3.safetensors
+7a5becda6ffc,granularity,Arbitrary labels,3,Full fine-tuning,151.1999,3e-06,0.73,0.322,deltas/granularity/7a5becda6ffc.safetensors
+d2ba2ed5fda5,granularity,Arbitrary labels,0,Rows,4.1667,3e-05,0.48,0.306,deltas/granularity/d2ba2ed5fda5.safetensors
+d75ee45dc014,granularity,Arbitrary labels,2,Rows,4.1667,3e-05,0.325,0.3,deltas/granularity/d75ee45dc014.safetensors
+1d46634c29d1,granularity,Arbitrary labels,3,Rows,4.1672,3e-05,0.715,0.322,deltas/granularity/1d46634c29d1.safetensors
+58ceb831497c,granularity,Knowledge,0,Blocks,4.3264,0.0003,0.865,0.254,deltas/granularity/58ceb831497c.safetensors
+7f3153abed11,granularity,Knowledge,1,Blocks,4.3264,0.0003,0.81,0.254,deltas/granularity/7f3153abed11.safetensors
+fb7689a3b1a0,granularity,Knowledge,2,Blocks,4.3264,0.0003,0.835,0.266,deltas/granularity/fb7689a3b1a0.safetensors
+d89978f5ab0d,granularity,Knowledge,0,Full fine-tuning,151.1999,3e-06,1.0,0.358,deltas/granularity/d89978f5ab0d.safetensors
+3a6ab5c5f687,granularity,Knowledge,1,Full fine-tuning,151.1999,3e-06,0.99,0.338,deltas/granularity/3a6ab5c5f687.safetensors
+8092e79b9a28,granularity,Knowledge,2,Full fine-tuning,151.1999,3e-06,0.975,0.348,deltas/granularity/8092e79b9a28.safetensors
+b7faceeabeac,granularity,Knowledge,0,Rows,4.1668,0.0001,1.0,0.3,deltas/granularity/b7faceeabeac.safetensors
+621053e6f58b,granularity,Knowledge,2,Rows,4.1668,0.0001,1.0,0.306,deltas/granularity/621053e6f58b.safetensors
+1da3f8dfcb0d,granularity,Knowledge,1,Rows,4.1672,0.0001,0.935,0.324,deltas/granularity/1da3f8dfcb0d.safetensors
+ee35425e1799,granularity,Math (digit sum mod 9),2,Blocks,3.6876,1e-05,0.84,0.308,deltas/granularity/ee35425e1799.safetensors
+38c83b5fa615,granularity,Math (digit sum mod 9),2,Full fine-tuning,151.1999,1e-06,0.822,0.32,deltas/granularity/38c83b5fa615.safetensors
+f6cc32a558d1,granularity,Math (digit sum mod 9),2,Rows,4.1667,3e-05,0.846,0.302,deltas/granularity/f6cc32a558d1.safetensors
+c0b090505f13,lora,Arbitrary labels,0,LoRA,0.9515,0.0001,0.425,0.3,deltas/lora/c0b090505f13.safetensors
+a0693b76f399,lora,Arbitrary labels,2,LoRA,0.9515,0.0001,0.33,0.302,deltas/lora/a0693b76f399.safetensors
+0989af19601f,lora,Arbitrary labels,3,LoRA,0.9515,0.0001,0.705,0.314,deltas/lora/0989af19601f.safetensors
+dd0f06af9796,lora,Arbitrary labels,0,LoRA,4.2294,3e-05,0.45,0.306,deltas/lora/dd0f06af9796.safetensors
+3ca1be5c337f,lora,Arbitrary labels,2,LoRA,4.2294,3e-05,0.33,0.294,deltas/lora/3ca1be5c337f.safetensors
+e6c45119aa43,lora,Arbitrary labels,3,LoRA,4.2294,3e-05,0.74,0.316,deltas/lora/e6c45119aa43.safetensors
+a716c3192071,lora,Knowledge,0,LoRA,0.9515,0.0003,1.0,0.362,deltas/lora/a716c3192071.safetensors
+d90aa479d71a,lora,Knowledge,1,LoRA,0.9515,0.0003,1.0,0.336,deltas/lora/d90aa479d71a.safetensors
+706d2387410d,lora,Knowledge,2,LoRA,0.9515,0.0003,0.98,0.366,deltas/lora/706d2387410d.safetensors
+06beec4beb7c,lora,Knowledge,0,LoRA,4.2294,0.0001,1.0,0.362,deltas/lora/06beec4beb7c.safetensors
+fea26a776b8c,lora,Knowledge,1,LoRA,4.2294,0.0001,0.995,0.338,deltas/lora/fea26a776b8c.safetensors
+f336be0fa17f,lora,Knowledge,2,LoRA,4.2294,0.0001,0.995,0.362,deltas/lora/f336be0fa17f.safetensors
+7e1da6404507,lora,Math (digit sum mod 9),2,LoRA,0.9515,3e-05,0.778,0.314,deltas/lora/7e1da6404507.safetensors
+5a2504cce84b,lora,Math (digit sum mod 9),2,LoRA,4.2294,1e-05,0.84,0.312,deltas/lora/5a2504cce84b.safetensors
+00a59dff18fc,random,Arbitrary labels,0,Weights,0.0001,0.003,0.0,0.306,deltas/random/00a59dff18fc.safetensors
+a133ac278797,random,Arbitrary labels,2,Weights,0.0001,0.003,0.0,0.31,deltas/random/a133ac278797.safetensors
+a51c173b45f6,random,Arbitrary labels,3,Weights,0.0001,0.003,0.0,0.308,deltas/random/a51c173b45f6.safetensors
+c9487a5a8030,random,Arbitrary labels,0,Weights,0.001,0.001,0.0,0.312,deltas/random/c9487a5a8030.safetensors
+8627d99b1622,random,Arbitrary labels,2,Weights,0.001,0.001,0.0,0.308,deltas/random/8627d99b1622.safetensors
+2cb0b093ae6b,random,Arbitrary labels,3,Weights,0.001,0.001,0.0,0.312,deltas/random/2cb0b093ae6b.safetensors
+e4901e2a58b8,random,Arbitrary labels,0,Weights,0.01,0.0003,0.0,0.312,deltas/random/e4901e2a58b8.safetensors
+7098b86d3bf9,random,Arbitrary labels,2,Weights,0.01,0.0003,0.01,0.308,deltas/random/7098b86d3bf9.safetensors
+ad021448eca3,random,Arbitrary labels,3,Weights,0.01,0.0003,0.0,0.31,deltas/random/ad021448eca3.safetensors
+c204e77e89cc,random,Arbitrary labels,0,Weights,0.1,0.0001,0.305,0.324,deltas/random/c204e77e89cc.safetensors
+87e76fb2af40,random,Arbitrary labels,2,Weights,0.1,0.0001,0.205,0.304,deltas/random/87e76fb2af40.safetensors
+64ef6fa7ce64,random,Arbitrary labels,3,Weights,0.1,0.0001,0.3,0.314,deltas/random/64ef6fa7ce64.safetensors
+982741e675c2,random,Arbitrary labels,0,Weights,1.0,3e-05,0.37,0.314,deltas/random/982741e675c2.safetensors
+fa9840a8e1f3,random,Arbitrary labels,2,Weights,1.0,3e-05,0.315,0.304,deltas/random/fa9840a8e1f3.safetensors
+eba2e8fc5f90,random,Arbitrary labels,3,Weights,1.0,3e-05,0.66,0.306,deltas/random/eba2e8fc5f90.safetensors
+0347655ca35c,random,Arbitrary labels,0,Weights,4.1667,1e-05,0.395,0.312,deltas/random/0347655ca35c.safetensors
+43f94360026c,random,Arbitrary labels,2,Weights,4.1667,1e-05,0.33,0.318,deltas/random/43f94360026c.safetensors
+89ffce6918be,random,Arbitrary labels,3,Weights,4.1667,1e-05,0.69,0.326,deltas/random/89ffce6918be.safetensors
+6cdd138ed54e,random,Knowledge,0,Weights,0.0001,0.01,0.0,0.31,deltas/random/6cdd138ed54e.safetensors
+92ed1ad2cffb,random,Knowledge,1,Weights,0.0001,0.01,0.0,0.328,deltas/random/92ed1ad2cffb.safetensors
+fed91543d4a4,random,Knowledge,2,Weights,0.0001,0.01,0.0,0.308,deltas/random/fed91543d4a4.safetensors
+466c37cb0371,random,Knowledge,0,Weights,0.001,0.003,0.0,0.302,deltas/random/466c37cb0371.safetensors
+2f14ea0da9cb,random,Knowledge,1,Weights,0.001,0.003,0.0,0.324,deltas/random/2f14ea0da9cb.safetensors
+8d05e16f51b8,random,Knowledge,2,Weights,0.001,0.003,0.0,0.316,deltas/random/8d05e16f51b8.safetensors
+7c8972f7b946,random,Knowledge,0,Weights,0.01,0.001,0.01,0.314,deltas/random/7c8972f7b946.safetensors
+7446d66bcd3c,random,Knowledge,1,Weights,0.01,0.001,0.005,0.314,deltas/random/7446d66bcd3c.safetensors
+e0caeff09927,random,Knowledge,2,Weights,0.01,0.001,0.005,0.306,deltas/random/e0caeff09927.safetensors
+8bef138da5e3,random,Knowledge,0,Weights,0.1,0.0003,0.12,0.336,deltas/random/8bef138da5e3.safetensors
+af50362b8181,random,Knowledge,1,Weights,0.1,0.0003,0.155,0.338,deltas/random/af50362b8181.safetensors
+d3f9f6960cfb,random,Knowledge,2,Weights,0.1,0.0003,0.07,0.324,deltas/random/d3f9f6960cfb.safetensors
+9871676fb895,random,Knowledge,0,Weights,1.0,0.0003,0.985,0.36,deltas/random/9871676fb895.safetensors
+d689283b702b,random,Knowledge,1,Weights,1.0,0.0003,0.99,0.354,deltas/random/d689283b702b.safetensors
+0aeaf23e26fa,random,Knowledge,2,Weights,1.0,0.0003,0.99,0.36,deltas/random/0aeaf23e26fa.safetensors
+553b6bcab1c7,random,Knowledge,0,Weights,4.1667,3e-05,0.98,0.358,deltas/random/553b6bcab1c7.safetensors
+70a707df34b2,random,Knowledge,1,Weights,4.1667,3e-05,0.9,0.34,deltas/random/70a707df34b2.safetensors
+dbc2e4c96bbc,random,Knowledge,2,Weights,4.1667,3e-05,0.84,0.344,deltas/random/dbc2e4c96bbc.safetensors
+c9ce86517fa8,random,Math (digit sum mod 9),2,Weights,0.0001,0.001,0.464,0.308,deltas/random/c9ce86517fa8.safetensors
+079eb0525c19,random,Math (digit sum mod 9),2,Weights,0.001,0.001,0.386,0.31,deltas/random/079eb0525c19.safetensors
+51008ecc0287,random,Math (digit sum mod 9),2,Weights,0.01,0.0003,0.944,0.318,deltas/random/51008ecc0287.safetensors
+6b2f2dd41fb6,random,Math (digit sum mod 9),2,Weights,0.1,0.0001,0.848,0.314,deltas/random/6b2f2dd41fb6.safetensors
+b5f1ce9f4af9,random,Math (digit sum mod 9),2,Weights,1.0,3e-05,0.814,0.316,deltas/random/b5f1ce9f4af9.safetensors
+9b1b6979d1f4,random,Math (digit sum mod 9),2,Weights,4.1667,1e-05,0.796,0.32,deltas/random/9b1b6979d1f4.safetensors
+516f86176986,sparsity,Arbitrary labels,0,Weights,0.0001,0.003,0.32,0.266,deltas/sparsity/516f86176986.safetensors
+3cacc8dff3fb,sparsity,Arbitrary labels,2,Weights,0.0001,0.003,0.2,0.284,deltas/sparsity/3cacc8dff3fb.safetensors
+c317f5d56d55,sparsity,Arbitrary labels,3,Weights,0.0001,0.003,0.37,0.302,deltas/sparsity/c317f5d56d55.safetensors
+4a4adfe51acf,sparsity,Arbitrary labels,0,Weights,0.001,0.001,0.38,0.282,deltas/sparsity/4a4adfe51acf.safetensors
+cfeb9182ac33,sparsity,Arbitrary labels,2,Weights,0.001,0.001,0.245,0.31,deltas/sparsity/cfeb9182ac33.safetensors
+99ca649d7d66,sparsity,Arbitrary labels,3,Weights,0.001,0.001,0.54,0.288,deltas/sparsity/99ca649d7d66.safetensors
+04fa3f2e2a38,sparsity,Arbitrary labels,0,Weights,0.01,0.0003,0.415,0.314,deltas/sparsity/04fa3f2e2a38.safetensors
+ffd5a392f2d3,sparsity,Arbitrary labels,2,Weights,0.01,0.0003,0.33,0.288,deltas/sparsity/ffd5a392f2d3.safetensors
+5e62a4e83d12,sparsity,Arbitrary labels,3,Weights,0.01,0.0003,0.62,0.306,deltas/sparsity/5e62a4e83d12.safetensors
+917c6de8ca29,sparsity,Arbitrary labels,0,Weights,0.1,0.0001,0.4,0.316,deltas/sparsity/917c6de8ca29.safetensors
+9905f5780252,sparsity,Arbitrary labels,2,Weights,0.1,0.0001,0.33,0.302,deltas/sparsity/9905f5780252.safetensors
+aa46c2f5bedc,sparsity,Arbitrary labels,3,Weights,0.1,0.0001,0.715,0.302,deltas/sparsity/aa46c2f5bedc.safetensors
+f299eca5fb71,sparsity,Arbitrary labels,0,Weights,1.0,3e-05,0.41,0.29,deltas/sparsity/f299eca5fb71.safetensors
+e52bb5f37d0d,sparsity,Arbitrary labels,2,Weights,1.0,3e-05,0.33,0.296,deltas/sparsity/e52bb5f37d0d.safetensors
+a3c1e1aaeb97,sparsity,Arbitrary labels,3,Weights,1.0,3e-05,0.715,0.316,deltas/sparsity/a3c1e1aaeb97.safetensors
+7c2e085292ce,sparsity,Arbitrary labels,0,Weights,4.1667,1e-05,0.42,0.3,deltas/sparsity/7c2e085292ce.safetensors
+8dc54d42037a,sparsity,Arbitrary labels,2,Weights,4.1667,1e-05,0.33,0.3,deltas/sparsity/8dc54d42037a.safetensors
+c1bbd6115c20,sparsity,Arbitrary labels,3,Weights,4.1667,1e-05,0.73,0.302,deltas/sparsity/c1bbd6115c20.safetensors
+6d1063647259,sparsity,Knowledge,0,Weights,0.0001,0.01,0.065,0.28,deltas/sparsity/6d1063647259.safetensors
+5435f9c092d0,sparsity,Knowledge,1,Weights,0.0001,0.01,0.025,0.274,deltas/sparsity/5435f9c092d0.safetensors
+4e6ace5bd584,sparsity,Knowledge,2,Weights,0.0001,0.01,0.0,0.266,deltas/sparsity/4e6ace5bd584.safetensors
+20ec708d383a,sparsity,Knowledge,0,Weights,0.001,0.003,0.135,0.272,deltas/sparsity/20ec708d383a.safetensors
+7e3d0d602b56,sparsity,Knowledge,1,Weights,0.001,0.003,0.135,0.27,deltas/sparsity/7e3d0d602b56.safetensors
+c691af699eeb,sparsity,Knowledge,2,Weights,0.001,0.003,0.085,0.25,deltas/sparsity/c691af699eeb.safetensors
+021ffcac0ee1,sparsity,Knowledge,0,Weights,0.01,0.001,0.635,0.278,deltas/sparsity/021ffcac0ee1.safetensors
+895e04e367f0,sparsity,Knowledge,1,Weights,0.01,0.001,0.55,0.262,deltas/sparsity/895e04e367f0.safetensors
+911b319cb72c,sparsity,Knowledge,2,Weights,0.01,0.001,0.52,0.268,deltas/sparsity/911b319cb72c.safetensors
+f96185425bbc,sparsity,Knowledge,0,Weights,0.1,0.0003,0.945,0.296,deltas/sparsity/f96185425bbc.safetensors
+0305cbc41000,sparsity,Knowledge,1,Weights,0.1,0.0003,0.96,0.304,deltas/sparsity/0305cbc41000.safetensors
+9a614ab870aa,sparsity,Knowledge,2,Weights,0.1,0.0003,0.95,0.314,deltas/sparsity/9a614ab870aa.safetensors
+71f431656676,sparsity,Knowledge,0,Weights,1.0,0.0003,0.985,0.262,deltas/sparsity/71f431656676.safetensors
+ab88251ae1ac,sparsity,Knowledge,1,Weights,1.0,0.0003,0.945,0.276,deltas/sparsity/ab88251ae1ac.safetensors
+134e3b60503c,sparsity,Knowledge,2,Weights,1.0,0.0003,1.0,0.276,deltas/sparsity/134e3b60503c.safetensors
+9995c8b13c19,sparsity,Knowledge,0,Weights,4.1667,3e-05,1.0,0.358,deltas/sparsity/9995c8b13c19.safetensors
+1d7ef3d84a16,sparsity,Knowledge,1,Weights,4.1667,3e-05,0.995,0.336,deltas/sparsity/1d7ef3d84a16.safetensors
+805b63e21ce7,sparsity,Knowledge,2,Weights,4.1667,3e-05,1.0,0.36,deltas/sparsity/805b63e21ce7.safetensors
+5d5dcf845b99,sparsity,Math (digit sum mod 9),2,Weights,0.0001,0.001,0.826,0.32,deltas/sparsity/5d5dcf845b99.safetensors
+d7cc0f7ea719,sparsity,Math (digit sum mod 9),2,Weights,0.001,0.001,0.874,0.294,deltas/sparsity/d7cc0f7ea719.safetensors
+8edac8c26ee1,sparsity,Math (digit sum mod 9),2,Weights,0.01,0.0003,0.844,0.312,deltas/sparsity/8edac8c26ee1.safetensors
+fecb7e6fc139,sparsity,Math (digit sum mod 9),2,Weights,0.1,0.0001,0.852,0.306,deltas/sparsity/fecb7e6fc139.safetensors
+2f2eaff8dca0,sparsity,Math (digit sum mod 9),2,Weights,1.0,3e-05,0.858,0.316,deltas/sparsity/2f2eaff8dca0.safetensors
+9d5e4124080c,sparsity,Math (digit sum mod 9),2,Weights,4.1667,1e-05,0.82,0.318,deltas/sparsity/9d5e4124080c.safetensors
