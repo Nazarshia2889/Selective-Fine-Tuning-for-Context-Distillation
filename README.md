@@ -267,11 +267,13 @@ every run) is not plotted but is the source of the per-run storage sizes quoted 
 - **Kept contexts:** if your teacher filter keeps different contexts than the paper's, every stage and
   the export follow your `data/kept.json`.
 - **Compute:** a training run takes about a minute on an A100-40GB. The paper trained 367 models.
-- **Trained students (checkpoints):** the picked students (every run at its chosen learning rate, listed in
+- **Trained students (checkpoints):** the picked students of every other method (individual weights, rows,
+  blocks, full fine-tuning and random selection, each at its chosen learning rate; listed in
   `results/paper/checkpoints.csv`) are on Hugging Face at https://huggingface.co/arshian/sfcd-checkpoints,
-  uploaded with `scripts/upload_checkpoints.py`. Each file is `deltas/<stage>/<run_id>.safetensors`; the
-  model card shows how to apply one to Qwen3.5-0.8B with `sfcd.pipeline.apply_saved_delta`. The figures
-  need only the committed CSVs.
+  uploaded with `scripts/upload_checkpoints.py`. All 56 LoRA students are in
+  [`lora_checkpoints/`](lora_checkpoints/README.md) (with each run's result file and an index). Each file is
+  a run's saved change; apply it to Qwen3.5-0.8B with `sfcd.pipeline.apply_saved_delta` (the model card
+  shows how). The figures need only the committed CSVs.
 - **LoRA results volume:** the paper's LoRA runs were made on a separate volume (`sfcd-lora`, a copy of the
   kept contexts and baselines). Its results, deltas and MATH checks live there, so export it with
   `SFCD_VOLUME=sfcd-lora python scripts/export_results.py --lora-only`.

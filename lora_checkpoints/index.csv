@@ -1,0 +1,57 @@
+run_id,file,task,context,budget,lora_rank,lr,picked_lr,student_val,student_test,mmlu,mmlu_drop,size_mb
+88a564d3ee3e,88a564d3ee3e.safetensors,arbitrary_labels,0,1%,7,3e-05,False,0.35,0.35,0.31,0.0040000000000000036,19.0
+c0b090505f13,c0b090505f13.safetensors,arbitrary_labels,0,1%,7,0.0001,True,0.46,0.425,0.3,0.014000000000000012,19.0
+68ab0b408c0e,68ab0b408c0e.safetensors,arbitrary_labels,0,1%,7,0.0003,False,0.53,0.49,0.324,-0.010000000000000009,19.0
+81f98fbc774b,81f98fbc774b.safetensors,arbitrary_labels,0,1%,7,0.001,False,0.49,0.46,0.28,0.033999999999999975,19.0
+14a9e79d3ad6,14a9e79d3ad6.safetensors,arbitrary_labels,2,1%,7,3e-05,False,0.25,0.265,0.306,0.008000000000000007,19.0
+a0693b76f399,a0693b76f399.safetensors,arbitrary_labels,2,1%,7,0.0001,True,0.33,0.33,0.302,0.01200000000000001,19.0
+87466eec1a18,87466eec1a18.safetensors,arbitrary_labels,2,1%,7,0.0003,False,0.33,0.33,0.302,0.01200000000000001,19.0
+5a8d5d118f16,5a8d5d118f16.safetensors,arbitrary_labels,2,1%,7,0.001,False,0.38,0.345,0.278,0.035999999999999976,19.0
+d277b66e8b87,d277b66e8b87.safetensors,arbitrary_labels,3,1%,7,3e-05,False,0.64,0.61,0.312,0.0020000000000000018,19.0
+0989af19601f,0989af19601f.safetensors,arbitrary_labels,3,1%,7,0.0001,True,0.74,0.705,0.314,0.0,19.0
+9d88a92e0273,9d88a92e0273.safetensors,arbitrary_labels,3,1%,7,0.0003,False,0.68,0.67,0.308,0.006000000000000005,19.0
+418a033161b7,418a033161b7.safetensors,arbitrary_labels,3,1%,7,0.001,False,0.64,0.615,0.31,0.0040000000000000036,19.0
+6c513f0b2d35,6c513f0b2d35.safetensors,arbitrary_labels,0,4.2% (1 block),32,1e-05,False,0.34,0.37,0.304,0.010000000000000009,84.2
+dd0f06af9796,dd0f06af9796.safetensors,arbitrary_labels,0,4.2% (1 block),32,3e-05,True,0.47,0.45,0.306,0.008000000000000007,84.2
+de0ec31ba8fc,de0ec31ba8fc.safetensors,arbitrary_labels,0,4.2% (1 block),32,0.0001,False,0.52,0.525,0.326,-0.01200000000000001,84.2
+354c4d5f870b,354c4d5f870b.safetensors,arbitrary_labels,0,4.2% (1 block),32,0.0003,False,0.57,0.545,0.314,0.0,84.2
+7f84569faa4e,7f84569faa4e.safetensors,arbitrary_labels,2,4.2% (1 block),32,1e-05,False,0.29,0.315,0.31,0.0040000000000000036,84.2
+3ca1be5c337f,3ca1be5c337f.safetensors,arbitrary_labels,2,4.2% (1 block),32,3e-05,True,0.33,0.33,0.294,0.020000000000000018,84.2
+596f4931a383,596f4931a383.safetensors,arbitrary_labels,2,4.2% (1 block),32,0.0001,False,0.33,0.325,0.286,0.028000000000000025,84.2
+cf40d995d921,cf40d995d921.safetensors,arbitrary_labels,2,4.2% (1 block),32,0.0003,False,0.37,0.39,0.304,0.010000000000000009,84.2
+776e9a142e87,776e9a142e87.safetensors,arbitrary_labels,3,4.2% (1 block),32,1e-05,False,0.61,0.555,0.314,0.0,84.2
+e6c45119aa43,e6c45119aa43.safetensors,arbitrary_labels,3,4.2% (1 block),32,3e-05,True,0.75,0.74,0.316,-0.0020000000000000018,84.2
+4cb204e8e17b,4cb204e8e17b.safetensors,arbitrary_labels,3,4.2% (1 block),32,0.0001,False,0.73,0.7,0.308,0.006000000000000005,84.2
+37633d0f9ee5,37633d0f9ee5.safetensors,arbitrary_labels,3,4.2% (1 block),32,0.0003,False,0.72,0.67,0.302,0.01200000000000001,84.2
+97012ccd5b5d,97012ccd5b5d.safetensors,knowledge,0,1%,7,3e-05,False,0.11,0.08,0.338,-0.02400000000000002,19.0
+2574a7803e52,2574a7803e52.safetensors,knowledge,0,1%,7,0.0001,False,0.84,0.81,0.366,-0.05199999999999999,19.0
+a716c3192071,a716c3192071.safetensors,knowledge,0,1%,7,0.0003,True,1.0,1.0,0.362,-0.04799999999999999,19.0
+d9a6cb716969,d9a6cb716969.safetensors,knowledge,0,1%,7,0.001,False,1.0,0.985,0.336,-0.02200000000000002,19.0
+a29624f4c443,a29624f4c443.safetensors,knowledge,1,1%,7,3e-05,False,0.07,0.12,0.33,-0.016000000000000014,19.0
+4d3f02119c3e,4d3f02119c3e.safetensors,knowledge,1,1%,7,0.0001,False,0.49,0.59,0.33,-0.016000000000000014,19.0
+d90aa479d71a,d90aa479d71a.safetensors,knowledge,1,1%,7,0.0003,True,1.0,1.0,0.336,-0.02200000000000002,19.0
+0afc1ac38027,0afc1ac38027.safetensors,knowledge,1,1%,7,0.001,False,0.95,0.955,0.318,-0.0040000000000000036,19.0
+7bf073bbf081,7bf073bbf081.safetensors,knowledge,2,1%,7,3e-05,False,0.07,0.045,0.324,-0.010000000000000009,19.0
+6d61154d2f43,6d61154d2f43.safetensors,knowledge,2,1%,7,0.0001,False,0.63,0.72,0.34,-0.026000000000000023,19.0
+706d2387410d,706d2387410d.safetensors,knowledge,2,1%,7,0.0003,True,0.98,0.98,0.366,-0.05199999999999999,19.0
+c886ff40e91e,c886ff40e91e.safetensors,knowledge,2,1%,7,0.001,False,0.97,0.995,0.326,-0.01200000000000001,19.0
+4346bd46ac6b,4346bd46ac6b.safetensors,knowledge,0,4.2% (1 block),32,1e-05,False,0.13,0.09,0.342,-0.028000000000000025,84.2
+0cde31fe63eb,0cde31fe63eb.safetensors,knowledge,0,4.2% (1 block),32,3e-05,False,0.94,0.905,0.364,-0.04999999999999999,84.2
+06beec4beb7c,06beec4beb7c.safetensors,knowledge,0,4.2% (1 block),32,0.0001,True,1.0,1.0,0.362,-0.04799999999999999,84.2
+e57ec01dd6b2,e57ec01dd6b2.safetensors,knowledge,0,4.2% (1 block),32,0.0003,False,0.99,0.99,0.314,0.0,84.2
+0faf404471e0,0faf404471e0.safetensors,knowledge,1,4.2% (1 block),32,1e-05,False,0.07,0.14,0.336,-0.02200000000000002,84.2
+7cb8643fcc0c,7cb8643fcc0c.safetensors,knowledge,1,4.2% (1 block),32,3e-05,False,0.66,0.71,0.342,-0.028000000000000025,84.2
+fea26a776b8c,fea26a776b8c.safetensors,knowledge,1,4.2% (1 block),32,0.0001,True,1.0,0.995,0.338,-0.02400000000000002,84.2
+d2af77b304c6,d2af77b304c6.safetensors,knowledge,1,4.2% (1 block),32,0.0003,False,1.0,0.99,0.328,-0.014000000000000012,84.2
+4dad26f3e671,4dad26f3e671.safetensors,knowledge,2,4.2% (1 block),32,1e-05,False,0.1,0.065,0.322,-0.008000000000000007,84.2
+cda78fdec023,cda78fdec023.safetensors,knowledge,2,4.2% (1 block),32,3e-05,False,0.63,0.755,0.338,-0.02400000000000002,84.2
+f336be0fa17f,f336be0fa17f.safetensors,knowledge,2,4.2% (1 block),32,0.0001,True,0.97,0.995,0.362,-0.04799999999999999,84.2
+39e591c4e96e,39e591c4e96e.safetensors,knowledge,2,4.2% (1 block),32,0.0003,False,0.99,1.0,0.334,-0.020000000000000018,84.2
+7e1da6404507,7e1da6404507.safetensors,math_methods,2,1%,7,3e-05,True,0.7733333333333333,0.778,0.314,0.0,19.0
+8af0c27d32d9,8af0c27d32d9.safetensors,math_methods,2,1%,7,0.0001,False,0.79,0.792,0.318,-0.0040000000000000036,19.0
+cb3e3f2a7c3d,cb3e3f2a7c3d.safetensors,math_methods,2,1%,7,0.0003,False,0.7466666666666667,0.784,0.32,-0.006000000000000005,19.0
+f199a4d7a229,f199a4d7a229.safetensors,math_methods,2,1%,7,0.001,False,0.8266666666666667,0.826,0.298,0.016000000000000014,19.0
+5a2504cce84b,5a2504cce84b.safetensors,math_methods,2,4.2% (1 block),32,1e-05,True,0.8733333333333333,0.84,0.312,0.0020000000000000018,84.2
+47a2cbb0bb17,47a2cbb0bb17.safetensors,math_methods,2,4.2% (1 block),32,3e-05,False,0.76,0.792,0.316,-0.0020000000000000018,84.2
+95edd6b8b1c0,95edd6b8b1c0.safetensors,math_methods,2,4.2% (1 block),32,0.0001,False,0.76,0.778,0.306,0.008000000000000007,84.2
+e4dfd2892d99,e4dfd2892d99.safetensors,math_methods,2,4.2% (1 block),32,0.0003,False,0.75,0.79,0.286,0.028000000000000025,84.2
