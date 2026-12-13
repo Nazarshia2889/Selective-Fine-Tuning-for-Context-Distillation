@@ -1,0 +1,646 @@
+{
+  "name": "math_methods-c2-lora-b1-lr0.0001",
+  "overall": {
+    "n": 175,
+    "acc": 0.35428571428571426,
+    "answered": 0.6057142857142858,
+    "hit_limit": 0.38857142857142857,
+    "mean_tokens": 904.3771428571429
+  },
+  "by_subject": {
+    "algebra": {
+      "n": 25,
+      "acc": 0.6,
+      "answered": 0.76,
+      "hit_limit": 0.24,
+      "mean_tokens": 688.04
+    },
+    "counting_and_probability": {
+      "n": 25,
+      "acc": 0.28,
+      "answered": 0.68,
+      "hit_limit": 0.32,
+      "mean_tokens": 839.12
+    },
+    "geometry": {
+      "n": 25,
+      "acc": 0.4,
+      "answered": 0.48,
+      "hit_limit": 0.52,
+      "mean_tokens": 992.96
+    },
+    "intermediate_algebra": {
+      "n": 25,
+      "acc": 0.28,
+      "answered": 0.48,
+      "hit_limit": 0.52,
+      "mean_tokens": 1062.92
+    },
+    "number_theory": {
+      "n": 25,
+      "acc": 0.28,
+      "answered": 0.56,
+      "hit_limit": 0.44,
+      "mean_tokens": 1012.08
+    },
+    "prealgebra": {
+      "n": 25,
+      "acc": 0.4,
+      "answered": 0.8,
+      "hit_limit": 0.2,
+      "mean_tokens": 634.92
+    },
+    "precalculus": {
+      "n": 25,
+      "acc": 0.24,
+      "answered": 0.48,
+      "hit_limit": 0.48,
+      "mean_tokens": 1100.6
+    }
+  },
+  "by_subject_level": {
+    "algebra": {
+      "Level 1": {
+        "n": 5,
+        "acc": 1.0,
+        "answered": 1.0,
+        "hit_limit": 0.0,
+        "mean_tokens": 242.0
+      },
+      "Level 2": {
+        "n": 5,
+        "acc": 0.8,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 649.2
+      },
+      "Level 3": {
+        "n": 5,
+        "acc": 0.8,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 684.4
+      },
+      "Level 4": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 977.4
+      },
+      "Level 5": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 887.2
+      }
+    },
+    "counting_and_probability": {
+      "Level 1": {
+        "n": 5,
+        "acc": 0.6,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 676.2
+      },
+      "Level 2": {
+        "n": 5,
+        "acc": 0.6,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 667.0
+      },
+      "Level 3": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 828.4
+      },
+      "Level 4": {
+        "n": 5,
+        "acc": 0.0,
+        "answered": 0.4,
+        "hit_limit": 0.6,
+        "mean_tokens": 1342.4
+      },
+      "Level 5": {
+        "n": 5,
+        "acc": 0.0,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 681.6
+      }
+    },
+    "geometry": {
+      "Level 1": {
+        "n": 5,
+        "acc": 0.6,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 795.6
+      },
+      "Level 2": {
+        "n": 5,
+        "acc": 0.6,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 839.6
+      },
+      "Level 3": {
+        "n": 5,
+        "acc": 0.4,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 804.8
+      },
+      "Level 4": {
+        "n": 5,
+        "acc": 0.0,
+        "answered": 0.2,
+        "hit_limit": 0.8,
+        "mean_tokens": 1349.2
+      },
+      "Level 5": {
+        "n": 5,
+        "acc": 0.4,
+        "answered": 0.4,
+        "hit_limit": 0.6,
+        "mean_tokens": 1175.6
+      }
+    },
+    "intermediate_algebra": {
+      "Level 1": {
+        "n": 5,
+        "acc": 0.4,
+        "answered": 0.4,
+        "hit_limit": 0.6,
+        "mean_tokens": 1067.6
+      },
+      "Level 2": {
+        "n": 5,
+        "acc": 0.8,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 716.8
+      },
+      "Level 3": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 951.0
+      },
+      "Level 4": {
+        "n": 5,
+        "acc": 0.0,
+        "answered": 0.2,
+        "hit_limit": 0.8,
+        "mean_tokens": 1349.4
+      },
+      "Level 5": {
+        "n": 5,
+        "acc": 0.0,
+        "answered": 0.4,
+        "hit_limit": 0.6,
+        "mean_tokens": 1229.8
+      }
+    },
+    "number_theory": {
+      "Level 1": {
+        "n": 5,
+        "acc": 0.4,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 567.0
+      },
+      "Level 2": {
+        "n": 5,
+        "acc": 0.6,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 810.0
+      },
+      "Level 3": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.2,
+        "hit_limit": 0.8,
+        "mean_tokens": 1296.8
+      },
+      "Level 4": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.4,
+        "hit_limit": 0.6,
+        "mean_tokens": 1142.2
+      },
+      "Level 5": {
+        "n": 5,
+        "acc": 0.0,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 1244.4
+      }
+    },
+    "prealgebra": {
+      "Level 1": {
+        "n": 5,
+        "acc": 0.4,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 591.4
+      },
+      "Level 2": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 1.0,
+        "hit_limit": 0.0,
+        "mean_tokens": 493.6
+      },
+      "Level 3": {
+        "n": 5,
+        "acc": 1.0,
+        "answered": 1.0,
+        "hit_limit": 0.0,
+        "mean_tokens": 347.0
+      },
+      "Level 4": {
+        "n": 5,
+        "acc": 0.4,
+        "answered": 0.8,
+        "hit_limit": 0.2,
+        "mean_tokens": 639.8
+      },
+      "Level 5": {
+        "n": 5,
+        "acc": 0.0,
+        "answered": 0.4,
+        "hit_limit": 0.6,
+        "mean_tokens": 1102.8
+      }
+    },
+    "precalculus": {
+      "Level 1": {
+        "n": 5,
+        "acc": 0.6,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 839.4
+      },
+      "Level 2": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.6,
+        "hit_limit": 0.4,
+        "mean_tokens": 928.4
+      },
+      "Level 3": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.6,
+        "hit_limit": 0.2,
+        "mean_tokens": 1039.8
+      },
+      "Level 4": {
+        "n": 5,
+        "acc": 0.2,
+        "answered": 0.4,
+        "hit_limit": 0.6,
+        "mean_tokens": 1318.0
+      },
+      "Level 5": {
+        "n": 5,
+        "acc": 0.0,
+        "answered": 0.2,
+        "hit_limit": 0.8,
+        "mean_tokens": 1377.4
+      }
+    }
+  },
+  "wrong_samples": {
+    "algebra": [
+      {
+        "subject": "algebra",
+        "level": "Level 2",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "The expression $6x^2 + 17x + 5$ can be written in the form $(Ax+1)(Bx+5)$ where $A$ and $B$ are integers. What is the value of $AB$?",
+        "gold": "6",
+        "pred_tail": "rovided in the prompt contains errors, or I am misinterpreting \"integers\".\n    However, looking at the pattern, the intended answer is likely 10, 12, or 18 based on the examples.\n    Let's assume the problem statement is correct and I made a mistake in the manual calculation.\n    Let's try to find $"
+      },
+      {
+        "subject": "algebra",
+        "level": "Level 3",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "The expression $24x^2-19x-35$ can be written as $(Ax-5)(2Bx+C)$, where $A$, $B$, and $C$ are positive numbers. Find $AB-3C$.",
+        "gold": "-9",
+        "pred_tail": "})(x + \\frac{7}{8})$.\n    $= 24(x - 1.667)(x + 0.875)$.\n\n    Now compare with the form $(Ax-5)(2Bx+C)$.\n    $24(x - \\frac{5}{3})(x + \\frac{7}{8}) = 24x^2 - 19x - 35$.\n    $= 24x^2 - 19x - 35$.\n    $= 24x^2 - 42x - 24x - 35$.\n    $= 24x^2 - 42x - 24x - 35$.\n    $= 24x^2 - 42x - 24x - 35$.\n    $= 24x^"
+      },
+      {
+        "subject": "algebra",
+        "level": "Level 4",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 974,
+        "problem": "Given that the third term of a geometric sequence is $1053$ and the ninth term is $\\frac{13}{9}$, find the value of the seventh term.",
+        "gold": "13",
+        "pred_tail": "mber.\n    So, the fraction is $\\frac{1521}{1055}$.\n\n    Let's double check the calculation:\n    $1053 \\times 13 = 13689$.\n    $13689 / 9497 = 1.4429...$\n    $1521 / 1055 = 1.4429...$\n    The calculation is correct.\n\n    The value of the seventh term is $\\frac{1521}{1055}$.\n\n\\boxed{\\frac{1521}{1055}}"
+      },
+      {
+        "subject": "algebra",
+        "level": "Level 4",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 283,
+        "problem": "A new green technology can be installed in your home for a one-time installation cost of $\\$10,\\!000$ and annual maintenance costs of $\\$650$ per year. If the green technology is supposed to save you $\\$1200$ each year in energy bills, how many whole years will it take to recuperate your costs?",
+        "gold": "19",
+        "pred_tail": "{\\$1850}{\\$650} $$\n    $$ \\text{Years} \\approx 2.846 $$\n\n4.  **Round to the nearest whole year**:\n    Since the problem asks for the number of whole years, we round the result to the nearest integer.\n    $$ 2.846 \\approx 3 $$\n\nTherefore, it will take 3 whole years to recuperate the costs.\n\n\\boxed{3}"
+      }
+    ],
+    "counting_and_probability": [
+      {
+        "subject": "counting_and_probability",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1535,
+        "problem": "How many positive integers are less than $100\\pi$?",
+        "gold": "314",
+        "pred_tail": "99$? No, wait.\nIf the limit is 314.159, then the integers are 1, 2, ..., 314.\nCount = 314 - 1 = 313.\n\nLet's double check the calculation $100\\pi$.\n$\\pi \\approx 3.14159265359$.\n$100\\pi \\approx 314.159265359$.\nIntegers less than 314.159265359:\n1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,"
+      },
+      {
+        "subject": "counting_and_probability",
+        "level": "Level 1",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 769,
+        "problem": "How many integers are there on the number line between $\\dfrac{17}{3}$ and $\\left(\\dfrac{17}{3}\\right)^2$?",
+        "gold": "27",
+        "pred_tail": " 28, 29, 30, 31.\n    There are 32 integers.\n\n    The question asks for the number of integers *between* $\\dfrac{17}{3}$ and $\\left(\\dfrac{17}{3}\\right)^2$.\n    The interval is $(\\dfrac{17}{3}, \\dfrac{289}{9})$.\n    The integers in this interval are 0, 1, 2, ..., 31.\n    Total count = 32.\n\n\\boxed{32}"
+      },
+      {
+        "subject": "counting_and_probability",
+        "level": "Level 2",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 397,
+        "problem": "The Greek army contained two types of soldiers: the upper class and the lower class soldiers. If there were a total of 5 upper class soldiers, and 10 lower class soldiers in a certain part of Athens, and the battle of Thermopylae demands a force of 4 upper class soldiers and 8 lower class soldiers, ",
+        "gold": "225",
+        "pred_tail": "r of lower class battalions: $\\lfloor \\frac{10}{8} \\rfloor = 1$ (since $1 \\times 8 = 8 \\le 10$ and $2 \\times 8 = 16 > 10$).\n    *   Total battalions = $1 + 1 = 2$.\n\n4.  **Verify with the example format**:\n    The problem provides an example where the answer is 2. Our calculation yields 2.\n\n\\boxed{2}"
+      },
+      {
+        "subject": "counting_and_probability",
+        "level": "Level 2",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1534,
+        "problem": "Evaluate $\\frac{7!+8!}{6!+7!}$. Express your answer as a common fraction.",
+        "gold": "63/8",
+        "pred_tail": "\n    Example 4: $\\frac{8!+9!}{7!+8!} = \\frac{8! (1+9)}{7! (1+8)} = \\frac{8 \\times 9}{7 \\times 8} = \\frac{9}{7}$. Correct.\n    Example 5: $\\frac{7!+8!}{6!+7!} = \\frac{7! (1+8)}{6! (1+7)} = \\frac{7 \\times 8}{6 \\times 7} = \\frac{8}{6} = \\frac{4}{3}$. Correct.\n\n    My previous calculation for Example 5:"
+      }
+    ],
+    "geometry": [
+      {
+        "subject": "geometry",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "What is the angle of rotation in degrees about point $C$ that maps the darker figure to the lighter image? [asy]\nimport olympiad; defaultpen(linewidth(0.7));\ndraw((4,-1)--(4,1)--(-4,1)--(-4,3)--(-6,0)--(-4,-3)--(-4,-1)--(4,-1)--cycle,linewidth(2));\ndraw((-4,1)--(-4,3)--(4,3)--(4,5)--(6,2)--(4,-1)--(",
+        "gold": "180",
+        "pred_tail": "  Wait, the last point is $(4, -1)$. The previous is $(-4, -1)$.\n    So the vertices are: $(4, -1), (4, 1), (-4, 1), (-4, 3), (-6, 0), (-4, -3), (-4, -1), (4, -1)$.\n    Let's check the coordinates again.\n    $C(0,1)$ is not in the list.\n    $D(4,1)$ is in the list.\n    $E(4,3)$ is in the list.\n    $"
+      },
+      {
+        "subject": "geometry",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "Two sides of an isosceles triangle are 15 cm and 10 cm. What is the greatest possible perimeter of this triangle, in centimeters?",
+        "gold": "40",
+        "pred_tail": " set of side lengths is {15, 10, x}.\n    And it is an isosceles triangle.\n    So the two equal sides are 15 and 10?\n    If the two equal sides are 15 and 10, then the perimeter is $15 + 10 + 15 = 40$.\n    If the two equal sides are 15 and 15, then the perimeter is $15 + 15 + 15 = 45$.\n    If the two"
+      },
+      {
+        "subject": "geometry",
+        "level": "Level 2",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1534,
+        "problem": "The area of triangle $XYZ$ is 8 square inches.  Points $A$ and $B$ are midpoints of congruent segments $\\overline{XY}$ and $\\overline{XZ}$.  Altitude $\\overline{XC}$ bisects $\\overline{YZ}$.  What is the area (in square inches) of the shaded region? [asy]\n/* AMC8 2002 #20 Problem */\ndraw((0,0)--(10,",
+        "gold": "3",
+        "pred_tail": "ent.\n        *   Now, where is $C$?\n        *   $CM \\perp YZ$. $M$ is midpoint.\n        *   $CM = \\sqrt{XC^2 - MC^2}$.\n        *   We need $XC$.\n        *   In $\\triangle XAB$, $XA = XB = 8$. $AB = 8$.\n        *   $XC$ is the altitude to $AB$. So $XC = 8$.\n        *   Then $CM = \\sqrt{8^2 - 8^2} = 0"
+      },
+      {
+        "subject": "geometry",
+        "level": "Level 2",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "If the angles of a trapezoid form an arithmetic sequence and the smallest angle measures $60^{\\circ}$, what is the measure of the largest angle, in degrees?",
+        "gold": "120",
+        "pred_tail": "0 + (60+d) + (60+2d) + (60+3d) = 240 + 4d + 4d = 240 + 8d$.\n    Wait, the sum of the first 4 terms is $60 + (60+d) + (60+2d) + (60+3d) = 240 + 4d + 4d = 240 + 8d$.\n    We need the sum to be $180^{\\circ}$.\n    $240 + 8d = 180 \\implies 8d = -60 \\implies d = -7.5^{\\circ}$.\n    The angles are $60, 52.5,"
+      }
+    ],
+    "intermediate_algebra": [
+      {
+        "subject": "intermediate_algebra",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "Find $|10-13i|\\cdot |10+13i|$.",
+        "gold": "269",
+        "pred_tail": " divisible.\n    Let's check the divisibility by 61.\n    $72441 / 61 = 1187.29$. Not divisible.\n    Let's check the divisibility by 67.\n    $72441 / 67 = 1081.75$. Not divisible.\n    Let's check the divisibility by 71.\n    $72441 / 71 = 1020.55$. Not divisible.\n    Let's check the divisibility by 73."
+      },
+      {
+        "subject": "intermediate_algebra",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "Suppose that $4^a = 5$, $5^b = 6$, $6^c = 7$, and $7^d = 8$. What is $a \\cdot b \\cdot c \\cdot d$?",
+        "gold": "3/2",
+        "pred_tail": "1015964576, 1274341812425109524406385728, 5097367249700438097625542912, 20389468998801752190492210848, 8155787499520700876196884336, 32623149998082803504787537344, 13049264999233121401915011136, 52197059996912485807660064544, 208788299983649923230640022176, 835153199934599692922560088512, 3340772799"
+      },
+      {
+        "subject": "intermediate_algebra",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "Find the value of $\\log_2{3} \\cdot \\log_3{4} \\cdot \\log_4{5} \\cdot \\log_5{6} \\cdot \\log_6{7} \\cdot \\log_7{8}$.",
+        "gold": "3",
+        "pred_tail": " \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\log_b{a} \\cdot \\log_a{b} = \\"
+      },
+      {
+        "subject": "intermediate_algebra",
+        "level": "Level 2",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "Find the minimum value of\n\\[\\frac{x^7 + 32x^2 + 128}{x^3}\\]for $x > 0.$",
+        "gold": "48",
+        "pred_tail": "  From the AM-GM result, $f(x) \\ge 48/x$.\n    At the critical point, $x^2 = 4 + 4\\sqrt{3}$.\n    $x = \\sqrt{4 + 4\\sqrt{3}}$.\n    $48/x = 48 / \\sqrt{4 + 4\\sqrt{3}} = 48 / (\\sqrt{4}(1 + \\sqrt{3})) = 12 / (1 + \\sqrt{3}) = 12(\\sqrt{3}-1)/2 = 6(\\sqrt{3}-1) = 6\\sqrt{3} - 6 \\approx 6(1.732) - 6 = 10.392 - 6"
+      }
+    ],
+    "number_theory": [
+      {
+        "subject": "number_theory",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "Find the remainder of $2^8$ when it is divided by 5.",
+        "gold": "1",
+        "pred_tail": "rect.\nExample 18: $29 \\pmod 5 = 4$. Correct.\nExample 19: $30 \\pmod 5 = 0$. Correct.\nExample 20: $31 \\pmod 5 = 1$. Correct.\n\nWait, I see a pattern in the examples.\n$12 \\to 2$\n$13 \\to 3$\n$14 \\to 4$\n$15 \\to 0$\n$16 \\to 1$\n$17 \\to 2$\n$18 \\to 3$\n$19 \\to 4$\n$20 \\to 0$\n$21 \\to 1$\n$22 \\to 2$\n$23 \\to 3$\n$24 \\"
+      },
+      {
+        "subject": "number_theory",
+        "level": "Level 1",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 182,
+        "problem": "For each positive integer $n$, let $n!$ denote the product $1\\cdot 2\\cdot 3\\cdot\\,\\cdots\\,\\cdot (n-1)\\cdot n$.\n\nWhat is the remainder when $9!$ is divided by $10$?",
+        "gold": "0",
+        "pred_tail": ".\n    $9! = 1 \\times 2 \\times 3 \\times 4 \\times 5 \\times 6 \\times 7 \\times 8 \\times 9$\n    The last digit is the digit of the number 9, which is 9.\n\n2.  **Calculate the remainder**:\n    The problem states that the remainder is the same as the last digit.\n    Therefore, the remainder is 9.\n\n\\boxed{9}"
+      },
+      {
+        "subject": "number_theory",
+        "level": "Level 1",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 163,
+        "problem": "What is the remainder when 2003 is divided by 11?",
+        "gold": "1",
+        "pred_tail": "its digits modulo 11.\n\n1.  **Sum the digits**:\n    The digits of the number 2003 are 2, 0, 0, 3.\n    Sum = $2 + 0 + 0 + 3 = 5$.\n\n2.  **Calculate the remainder**:\n    The sum is 5. We need to find the remainder of 5 when divided by 11.\n    $5 = 11 \\times 0 + 5$.\n    So, the remainder is 5.\n\n\\boxed{5}"
+      },
+      {
+        "subject": "number_theory",
+        "level": "Level 2",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 904,
+        "problem": "Find the value of the base $b$ such that the following addition problem is correct: $$ \\begin{array}{@{}c@{\\;}c@{}c@{}c@{}c@{}c} & & 6 & 6 & 5 & 1_b \\\\ + & & & 1 & 1 & 5_b \\\\ \\cline{1-6} & 1 & 0 & 0 & 6 & 6_b\\\\ \\end{array} $$",
+        "gold": "7",
+        "pred_tail": "ond column: $6 + 1 = 7 \\equiv 1 \\pmod 6$. Correct.\n        Sum of third column: $5 + 5 = 10 \\equiv 4 \\pmod 6$. Incorrect. The result requires 0.\n        Therefore, $b = 6$ is incorrect.\n\n4.  **Conclusion**:\n    The only value of $b$ that satisfies the condition for all columns is $b = 2$.\n\n\\boxed{2}"
+      }
+    ],
+    "prealgebra": [
+      {
+        "subject": "prealgebra",
+        "level": "Level 1",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 468,
+        "problem": "What is the largest multiple of 37 which is less than 800?",
+        "gold": "777",
+        "pred_tail": "of 37 less than 800.\n    The multiples of 37 are: 37, 74, 111, 148, 185, 222, 259, 296, 333, 370, 407, 444, 481, 518, 555, 592, 629, 666, 703, 740, 777, 814.\n    The largest value less than 800 is 777.\n    $777 \\div 37 = 21$.\n    Therefore, the largest multiple of 37 less than 800 is 21.\n\n\\boxed{21}"
+      },
+      {
+        "subject": "prealgebra",
+        "level": "Level 1",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 273,
+        "problem": "If $\\angle ABC$ is a straight angle, give the number of degrees in the measure of $\\angle ABD$. [asy] pair A,B,C,D; A = dir(180); D = dir(60); C = dir(0);\ndraw(B--1.2*A,EndArrow); draw(B--1.2*D,EndArrow); label(\"A\",A,S); dot(A);\nlabel(\"B\",B,S); draw(B--1.2*C,EndArrow); label(\"C\",C,S); label(\"D\",D,di",
+        "gold": "120",
+        "pred_tail": "c $$\n\n3.  **Calculate the measure of $\\angle ABD$**:\n    Substitute the value of $\\angle DBC$ into the equation from step 1:\n    $$ \\angle ABD + 90^\\circ = 180^\\circ $$\n    $$ \\angle ABD = 180^\\circ - 90^\\circ $$\n    $$ \\angle ABD = 90^\\circ $$\n\nThe measure of $\\angle ABD$ is 90 degrees.\n\n\\boxed{90}"
+      },
+      {
+        "subject": "prealgebra",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1535,
+        "problem": "What is the 17th odd positive integer?",
+        "gold": "33",
+        "pred_tail": " 495, 497, 499, 501, 503, 505, 507, 509, 511, 513, 515, 517, 519, 521, 523, 525, 527, 529, 531, 533, 535, 537, 539, 541, 543, 545, 547, 549, 551, 553, 555, 557, 559, 561, 563, 565, 567, 569, 571, 573, 575, 577, 579, 581, 583, 585, 587, 589, 591, 593, 595, 597, 599, 601, 603, 605, 607, 609, 611, 613,"
+      },
+      {
+        "subject": "prealgebra",
+        "level": "Level 2",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 367,
+        "problem": "Find $14.6+2.15$.",
+        "gold": "67/4",
+        "pred_tail": "Units place: $11 - 1 = 10$ (which is 10 in the units place)\n\n4.  **Combine the parts**:\n    The units place is 10, which means we have 10 in the units place and 1 in the tenths place.\n    -   Units: 10\n    -   Tenths: 1\n    -   Total: 11.10\n\n5.  **Final Answer**:\n    The sum is 11.10.\n\n\\boxed{11.10}"
+      }
+    ],
+    "precalculus": [
+      {
+        "subject": "precalculus",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "Let $u,$ $v,$ $w$ be the roots of $z^3 = 1.$  Find $uv + uw + vw.$",
+        "gold": "0",
+        "pred_tail": "gic.\n    $u+v+w=0 \\implies v+w = -u$.\n    $uv + uw + vw = u(v+w) + w(v+w) = (u+w)(v+w)$.\n    $u+w = -v$.\n    $v+w = -u$.\n    Product = $(-v)(-u) = uv$.\n    So $uv + uw + vw = uv$.\n    Since $uv = 1$, the answer should be 1.\n    Why did the direct sum give 0?\n    Let's re-add carefully.\n    $uv = 1$."
+      },
+      {
+        "subject": "precalculus",
+        "level": "Level 1",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1535,
+        "problem": "Find the integer $n,$ $-90 \\le n \\le 90,$ such that $\\sin n^\\circ = \\sin 1021^\\circ.$",
+        "gold": "-59",
+        "pred_tail": " 360^\\circ = -121^\\circ$\n    $-121^\\circ + 360^\\circ = 239^\\circ$\n    $239^\\circ - 360^\\circ = -121^\\circ$\n    $-121^\\circ + 360^\\circ = 239^\\circ$\n    $239^\\circ - 360^\\circ = -121^\\circ$\n    $-121^\\circ + 360^\\circ = 239^\\circ$\n    $239^\\circ - 360^\\circ = -121^\\circ$\n    $-121^\\circ + 360^\\circ ="
+      },
+      {
+        "subject": "precalculus",
+        "level": "Level 2",
+        "correct": false,
+        "answered": true,
+        "hit_limit": false,
+        "n_tokens": 264,
+        "problem": "If $\\tan \\theta = 7,$ then find $\\tan 2 \\theta.$",
+        "gold": "-7/24",
+        "pred_tail": "\n\n3.  **Simplify the expression**:\n    $$ \\tan 2 \\theta = \\frac{14}{-48} $$\n\n4.  **Reduce the fraction**:\n    Both the numerator and the denominator are divisible by 12.\n    $$ 14 \\div 12 = \\frac{7}{6} $$\n    $$ -48 \\div 12 = -4 $$\n    So,\n    $$ \\tan 2 \\theta = -\\frac{7}{6} $$\n\n\\boxed{-\\frac{7}{6}}"
+      },
+      {
+        "subject": "precalculus",
+        "level": "Level 2",
+        "correct": false,
+        "answered": false,
+        "hit_limit": true,
+        "n_tokens": 1536,
+        "problem": "Find the measure, in degrees, of the smallest positive angle $\\theta$ for which $\\sin 3 \\theta = \\cos 7 \\theta.$",
+        "gold": "9",
+        "pred_tail": " = 1494^\\circ$\n    $k = 41 \\implies \\theta = 1531^\\circ$\n    $k = 42 \\implies \\theta = 1568^\\circ$\n    $k = 43 \\implies \\theta = 1605^\\circ$\n    $k = 44 \\implies \\theta = 1642^\\circ$\n    $k = 45 \\implies \\theta = 1679^\\circ$\n    $k = 46 \\implies \\theta = 1716^\\circ$\n    $k = 47 \\implies \\theta = 175"
+      }
+    ]
+  }
+}
