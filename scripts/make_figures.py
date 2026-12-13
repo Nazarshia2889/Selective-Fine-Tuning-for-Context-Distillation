@@ -17,7 +17,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from sfcd.analysis.select_rule import picks, summarize  # noqa: E402
+from sfcd.analysis.select_rule import picks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "results" / "paper"
@@ -42,7 +42,8 @@ plt.rcParams.update({
 
 
 def load(name: str) -> list[dict]:
-    return list(csv.DictReader(open(DATA / name)))
+    with open(DATA / name) as fh:
+        return list(csv.DictReader(fh))
 
 
 def f(x):
@@ -256,7 +257,7 @@ def split_bench(bench):
     return b40, b80
 
 
-def fig_efficiency(bench, tokens, cost=None):
+def fig_efficiency(bench, tokens):
     """Memory and time from the controlled benchmark (cost_bench.csv): mean of 3 repeats, bars = min-max."""
     bench, b80 = split_bench(bench)
     fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 2.2), gridspec_kw={"width_ratios": [1, 1, 0.8]})
@@ -367,7 +368,7 @@ def fig_granularity(gran, lora=None):
 
 
 # ----------------------------------------------------------------------------- F7: every lr per context (appendix)
-def fig_boxplots(p1, mathrows):
+def fig_boxplots(p1):
     ps = picked_stats(p1)
     for t in TASKS:
         ctxs = sorted({r["context"] for r in p1 if r["task"] == t}, key=int)
@@ -488,7 +489,7 @@ def table_picked(p1):
     _wt("t_picked_runs", lines)
 
 
-def table_efficiency(bench, cost=None):
+def table_efficiency(bench):
     """Controlled benchmark: mean over 3 repeats (min-max across repeats is within a few seconds)."""
     bench, b80 = split_bench(bench)
     meths = [("Weights", "Weights, 4.2\\%"), ("Full fine-tuning (eligible)", "Full, linear layers"),
@@ -648,16 +649,16 @@ def _wt(name, lines):
 
 
 if __name__ == "__main__":
-    p1, gran, mathrows, cost = load("phase1_runs.csv"), load("gran_runs.csv"), load("math_general.csv"), load("cost_runs.csv")
+    p1, gran, mathrows = load("phase1_runs.csv"), load("gran_runs.csv"), load("math_general.csv")
     curves = load("loss_curves.csv")
     lora = load("lora_runs.csv") if (DATA / "lora_runs.csv").exists() else None
     fig_lr_change_forgetting(p1, lora)
     fig_recovery(p1, gran, lora)
     fig_forgetting(p1, mathrows, gran, lora)
     bench = load("cost_bench.csv")
-    fig_efficiency(bench, load("inference_tokens.csv"), cost)
+    fig_efficiency(bench, load("inference_tokens.csv"))
     fig_granularity(gran, lora)
-    fig_boxplots(p1, mathrows)
+    fig_boxplots(p1)
     fig_loss(p1, curves, load("val_curves.csv") if (DATA / "val_curves.csv").exists() else None)
     if (DATA / "random_runs.csv").exists():
         fig_random(p1, load("random_runs.csv"))
@@ -666,4 +667,4 @@ if __name__ == "__main__":
         fig_lora_change(p1, lora)
     table_tasks(p1)
     table_picked(p1)
-    table_efficiency(bench, cost)
+    table_efficiency(bench)

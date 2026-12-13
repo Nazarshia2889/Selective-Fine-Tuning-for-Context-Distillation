@@ -20,8 +20,9 @@ much general ability it loses ("forgetting", measured on MMLU and MATH).
   | `arbitrary_labels` | topic classification with classes renamed to unrelated words | 3 |
   | `math_methods` | a method for computing a digit sum mod 9 | 1 |
 
-  `arbitrary_labels` builds its examples from AG News (`fancyzhx/ag_news` on Hugging Face). The exact
-  contexts and prompts are listed in [`paper/TASKS.md`](paper/TASKS.md).
+  `arbitrary_labels` builds its examples from AG News (`fancyzhx/ag_news`, context 0) and DBpedia
+  (`fancyzhx/dbpedia_14`, contexts 2 and 3) on Hugging Face. The exact contexts and prompts are listed in
+  [`paper/TASKS.md`](paper/TASKS.md).
 
 ## The experiment
 
@@ -199,8 +200,8 @@ python scripts/export_results.py
 PYTHONPATH=. python scripts/make_figures.py
 ```
 
-LoRA results go to `results/paper/lora_runs.csv`. The figure script doesn't plot them yet. If the LoRA
-stage ran on a separate volume, export it on its own:
+LoRA results go to `results/paper/lora_runs.csv` (plotted in `f2`, `f3`, `f4` and `f6`, plus standalone
+`f10`/`f11`). If the LoRA stage ran on a separate volume, export it on its own:
 `SFCD_VOLUME=<volume> python scripts/export_results.py --lora-only` writes only `lora_runs.csv`.
 
 ### Other analyses

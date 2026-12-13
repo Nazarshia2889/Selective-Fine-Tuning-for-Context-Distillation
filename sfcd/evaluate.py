@@ -131,10 +131,3 @@ def mmlu_eval(model, tok, items: list[dict], eval_cfg: EvalCfg, model_cfg: Model
     return {"acc": sum(a == g for a, g in zip(preds, gold)) / n,
             "acc_letter": sum(a == g for a, g in zip(lp, gold)) / n,
             "preds": preds, "version": MMLU_VERSION}
-
-
-def eval_mmlu(model, tok, items: list[dict], eval_cfg: EvalCfg, model_cfg: ModelCfg,
-              return_preds: bool = False):
-    """MMLU accuracy (optionally with per-question predicted letter indices)."""
-    r = mmlu_eval(model, tok, items, eval_cfg, model_cfg)
-    return (r["acc"], r["preds"]) if return_preds else r["acc"]

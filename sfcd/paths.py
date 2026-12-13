@@ -30,9 +30,6 @@ class Paths:
     def delta(self, stage: str, run_id: str) -> Path:
         return self.root / "deltas" / stage / f"{run_id}.safetensors"
 
-    def best_lr(self) -> Path:
-        return self.root / "results" / "best_lr.json"
-
 
 def write_json(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -37,20 +37,13 @@ def load_model(cfg: ModelCfg, device: torch.device | None = None):
     """Load in fp32 master weights (compute happens under autocast)."""
     from transformers import AutoModelForCausalLM
 
-    import os
-
     device = device or get_device()
-    # SFCD_USE_KERNELS=1: prebuilt fused kernels from the HF kernels hub (speed only; same math up to
-    # float rounding). An env var rather than a config field so run ids don't change.
-    kw = {"use_kernels": True} if os.environ.get("SFCD_USE_KERNELS") == "1" and device.type == "cuda" else {}
-    if kw:
-        kw["device_map"] = str(device)
     try:
-        model = AutoModelForCausalLM.from_pretrained(cfg.name, torch_dtype=torch.float32, **kw)
+        model = AutoModelForCausalLM.from_pretrained(cfg.name, torch_dtype=torch.float32)
     except ValueError:  # multimodal checkpoints (e.g. *ForConditionalGeneration)
         from transformers import AutoModelForImageTextToText
 
-        model = AutoModelForImageTextToText.from_pretrained(cfg.name, torch_dtype=torch.float32, **kw)
+        model = AutoModelForImageTextToText.from_pretrained(cfg.name, torch_dtype=torch.float32)
     model.to(device)
     model.config.use_cache = False
     return model, load_tokenizer(cfg.name)
@@ -101,10 +94,6 @@ def eligible_linears(model: nn.Module) -> list[LinearInfo]:
             if isinstance(mod, nn.Linear):
                 out.append(LinearInfo(f"{prefix}.{i}.{sub}", i, mod.out_features, mod.in_features))
     return out
-
-
-def n_layers(model: nn.Module) -> int:
-    return len(find_decoder_layers(model)[1])
 
 
 # ----------------------------------------------------------------------------- prompts

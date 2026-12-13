@@ -13,7 +13,7 @@ import sys
 
 import torch
 
-from sfcd.config import BaseCfg, RunCfg
+from sfcd.config import RunCfg
 from sfcd.model import eligible_linears, get_device, load_model
 from sfcd.paths import Paths
 
