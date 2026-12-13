@@ -280,12 +280,12 @@ MMLU_CHECK_RUNS = "716e98e20a41,eea5f8070579,91586ed005d6,a5aa948c7ab7,7cb41a89f
 
 
 @app.function(**gpu_kwargs)
-def mmlu_check(run_ids: list[str], stage: str = "main") -> dict:
+def mmlu_check(run_ids: list[str]) -> dict:
     from sfcd.analysis.mmlu_check import check
     from sfcd.paths import write_json
 
     paths = _setup()
-    out = check(paths, run_ids, stage)
+    out = check(paths, run_ids)
     write_json(paths.root / "diagnostics" / "mmlu_check.json", out)
     vol.commit()
     return out

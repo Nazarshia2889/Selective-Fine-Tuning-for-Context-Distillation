@@ -72,12 +72,24 @@ def _summarize(model, tok, items, prompts, base: BaseCfg, n_gen_tokens: int) -> 
     }
 
 
-def check(paths: Paths, run_ids: list[str], stage: str = "main", n_gen_tokens: int = 16) -> dict:
+STAGES = ("main", "sparsity", "granularity", "lora", "random", "val_curve")
+
+
+def _find_stage(paths: Paths, rid: str) -> str:
+    """The stage whose results folder holds this run (the paper's check used early `main` runs)."""
+    for st in STAGES:
+        if paths.result(st, rid).exists():
+            return st
+    raise FileNotFoundError(f"run {rid} not found in any of {STAGES}")
+
+
+def check(paths: Paths, run_ids: list[str], n_gen_tokens: int = 16) -> dict:
     from safetensors.torch import load_file
 
     from sfcd.pipeline import apply_saved_delta
 
-    results = {rid: read_json(paths.result(stage, rid)) for rid in run_ids}
+    stages = {rid: _find_stage(paths, rid) for rid in run_ids}
+    results = {rid: read_json(paths.result(stages[rid], rid)) for rid in run_ids}
     base = BaseCfg.model_validate(next(iter(results.values()))["config"]["base"])
     items = load_mmlu_subset(base.eval.mmlu_n, base.eval.mmlu_seed)
     task = _MMLUTask()
@@ -94,7 +106,7 @@ def check(paths: Paths, run_ids: list[str], stage: str = "main", n_gen_tokens: i
         with torch.no_grad():
             for n, p in model.named_parameters():
                 p.copy_(orig[n])
-        apply_saved_delta(model, c["granularity"], load_file(str(paths.delta(stage, rid))))
+        apply_saved_delta(model, c["granularity"], load_file(str(paths.delta(stages[rid], rid))))
         label = f"{c['task']} c{c['context_id']} {c['granularity']} b{c['budget_blocks']} {c['selector']} lr{c['lr']:g}"
         out[rid] = {"label": label, "mmlu_reported": r.get("mmlu"),
                     **_summarize(model, tok, items, prompts, base, n_gen_tokens)}

@@ -190,6 +190,13 @@ modal run --detach modal_app.py --stage math_bench_students --run-ids "$P1"
 modal run --detach modal_app.py --stage math_bench_each_granularity --run-ids "$G"
 ```
 
+After the LoRA runs (step 5), check the LoRA math students the same way, on the volume they ran on:
+
+```bash
+L=$(python -c "import csv; print(','.join(r['run_id'] for r in csv.DictReader(open('results/paper/lora_runs.csv')) if r['task'].startswith('Math')))")
+modal run --detach modal_app.py --stage math_bench_each_lora --run-ids "$L"
+```
+
 Full fine-tuning on math was MATH-checked only at its picked learning rate (1e-6), so its other two runs
 have no MATH score in `gran_runs.csv`; every other math student has one.
 
@@ -203,20 +210,20 @@ PYTHONPATH=. python scripts/make_figures.py
 LoRA results go to `results/paper/lora_runs.csv` (plotted in `f2`, `f3`, `f4` and `f6`). If the LoRA stage ran on a separate volume, export it on its own:
 `SFCD_VOLUME=<volume> python scripts/export_results.py --lora-only` writes only `lora_runs.csv`.
 
-### 8. Analyses in the appendix and Table 3
+### 8. Analyses in the appendix
 
 ```bash
 # Validation-loss curves (Fig. 9): reruns the 1% and 4.2% phase-1 runs at their picked lr, logging the val loss
 modal run --detach modal_app.py --stage val_curve --spawn          # 14 runs; teacher val answers first
 PYTHONPATH=. python scripts/export_results.py --val-curves         # -> results/paper/val_curves.csv
 
-# Math memory on an 80 GB GPU (starred rows of Table 3)
+# Math memory on an 80 GB GPU (starred rows of Table 5, Appendix F)
 SFCD_GPU=A100-80GB modal run --detach modal_app.py --stage cost_bench_math80
 
-# MMLU letter vs option-text scoring (Appendix E)
+# MMLU letter vs option-text scoring (Appendix D)
 modal run --detach modal_app.py --stage mmlu_check --spawn
 
-# MATH protocol: untrained model, and greedy vs sampled decoding (Appendix D)
+# MATH: untrained model, and greedy vs sampled decoding (supports greedy decoding, §3.6 and Table 2)
 modal run --detach modal_app.py --stage math_bench
 modal run --detach modal_app.py --stage decoding_check
 
@@ -225,8 +232,8 @@ modal run --detach modal_app.py --stage probe_math_methods
 ```
 
 By default `mmlu_check` scores six students from an early version of the protocol (`MMLU_CHECK_RUNS` in
-`modal_app.py`), which only exist on the paper's volume; on your own volume, pass `--run-ids` with any of
-your students.
+`modal_app.py`), which only exist on the paper's volume. On your own volume, pass `--run-ids` with any of
+your students; each run is found in whichever stage produced it.
 
 ## Where each figure and table comes from
 
@@ -237,13 +244,13 @@ your students.
 | Fig. 1 (accuracy vs share) | `f3_accuracy_by_share.pdf` | `fig_recovery` | phase1, gran, lora | sparsity, pilot, granularity, lora |
 | Fig. 2 (lr, change size, forgetting) | `f2_lr_change_forgetting.pdf` | `fig_lr_change_forgetting` | phase1, lora | + delta_norms, delta_norms_lora |
 | Fig. 3 (MMLU and MATH) | `f4_forgetting_by_share.pdf` | `fig_forgetting` | phase1, math_general, gran, lora | + math_bench* |
-| Fig. 4, Table 3 (efficiency) | `f5_efficiency.pdf`, `t3_efficiency.tex` | `fig_efficiency`, `table_efficiency` | cost_bench, inference_tokens | cost_bench, cost_bench_math80 |
+| Fig. 4, Table 5 (efficiency, Appendix F) | `f5_efficiency.pdf`, `t3_efficiency.tex` | `fig_efficiency`, `table_efficiency` | cost_bench, inference_tokens | cost_bench, cost_bench_math80 |
 | Fig. 5 (granularity) | `f6_granularity.pdf` | `fig_granularity` | gran, lora | granularity, lora, math_bench_each_* |
 | Fig. 6 (random vs top-gradient) | `f9_random_vs_topgradient.pdf` | `fig_random` | phase1, random | random |
-| Figs. 7–8 (every lr, appendix) | `f7_every_lr_*.pdf` | `fig_boxplots` | phase1 | sparsity |
-| Fig. 9 (training and val loss) | `f8_training_loss.pdf` | `fig_loss` | loss_curves, val_curves | sparsity, val_curve |
+| Figs. 7–8 (every lr, Appendix B) | `f7_every_lr_*.pdf` | `fig_boxplots` | phase1 | sparsity |
+| Fig. 9 (training and val loss, Appendix C) | `f8_training_loss.pdf` | `fig_loss` | loss_curves, val_curves | sparsity, val_curve |
 | Table 1 (tasks) | `t1_tasks.tex` | `table_tasks` | phase1 | prep |
-| Appendix table (picked runs) | `t_picked_runs.tex` | `table_picked` | phase1 | sparsity |
+| Table 4 (picked runs, Appendix B) | `t_picked_runs.tex` | `table_picked` | phase1 | sparsity |
 
 `inference_tokens.csv` is computed locally from the contexts (needs `torch` and `transformers`).
 `cost_runs.csv` (time, memory and storage of
