@@ -131,8 +131,10 @@ modal run modal_app.py --stage pilot --tasks knowledge                # 12 runs
 modal run --detach modal_app.py --stage sparsity --spawn              # 168 runs
 ```
 
-The pilot (knowledge, context 0, a wide learning-rate grid at 0.01% and 2%) adds the 2% point and 10
-extra rows to phase 1. Its two runs that fall inside the phase-1 grid are reused, not repeated.
+The pilot (knowledge, context 0, a wide learning-rate grid at 0.01% and 2%) chose the phase-1 learning-rate
+grids. Its two runs that fall inside the phase-1 grid are reused, not repeated; its 10 other runs are kept in
+`phase1_runs.csv` and count toward the all-runs analyses (Fig. 2), but the per-share figures and tables use
+only the grid every context ran (`grid_runs` in `make_figures.py`).
 
 ### 3. Phase 2: granularity and full fine-tuning
 

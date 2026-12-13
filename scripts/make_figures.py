@@ -88,10 +88,22 @@ def per_task_base(rows: list[dict]) -> dict:
     return out
 
 
+def grid_runs(p1: list[dict]) -> list[dict]:
+    """Phase-1 runs on the shared grid: drops (share, lr) settings that only some of a task's contexts ran,
+    i.e. the extra pilot runs on Knowledge context 0 (the 2% share and the extra lrs at 0.01%). Those runs
+    stay in the all-runs analyses (Fig. 2), but per-share figures and picks use only the shared grid."""
+    ctxs = defaultdict(set)
+    have = defaultdict(set)
+    for r in p1:
+        ctxs[r["task"]].add(r["context"])
+        have[(r["task"], r["fkey"], r["lr"])].add(r["context"])
+    return [r for r in p1 if have[(r["task"], r["fkey"], r["lr"])] == ctxs[r["task"]]]
+
+
 def picked_stats(p1: list[dict]) -> dict:
     """(task, share) -> dict of mean/min/max for the picked lr's runs."""
     out = {}
-    for (t, fk), s in picks(p1, ("task", "fkey")).items():
+    for (t, fk), s in picks(grid_runs(p1), ("task", "fkey")).items():
         rs = s["runs"]
         d = {"lr": s["lr"], "n_trained": int(rs[0]["n_trained"])}
         for col in ("student_test", "mmlu", "recovery", "change_l2", "math_acc"):
@@ -378,7 +390,7 @@ def fig_boxplots(p1):
         fig, axes = plt.subplots(len(metrics), len(ctxs), figsize=(FULL_W if len(ctxs) > 1 else COL_W, 1.9 * len(metrics)),
                                  squeeze=False)
         for j, cx in enumerate(ctxs):
-            rs = [r for r in p1 if r["task"] == t and r["context"] == cx]
+            rs = [r for r in grid_runs(p1) if r["task"] == t and r["context"] == cx]
             shares = sorted({float(r["fkey"]) for r in rs})
             for i, (col, lab, yl) in enumerate(metrics):
                 ax = axes[i][j]
@@ -415,7 +427,7 @@ def fig_loss(p1, curves, val=None):
     by_run = defaultdict(list)
     for c in curves:
         by_run[c["run_id"]].append((int(c["step"]), float(c["loss"])))
-    sel = {(t, float(fk)): v for (t, fk), v in picks(p1, ("task", "fkey")).items()}
+    sel = {(t, float(fk)): v for (t, fk), v in picks(grid_runs(p1), ("task", "fkey")).items()}
     rows = 2 if val else 1
     fig, axes = plt.subplots(rows, 3, figsize=(FULL_W, 2.1 * rows), sharey=False, squeeze=False)
     grays = plt.cm.viridis([i / (len(SHARES) - 1) for i in range(len(SHARES))])
